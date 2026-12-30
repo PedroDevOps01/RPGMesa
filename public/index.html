@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coroa de Cinzas — RPG de Mesa</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="bg" width="1280" height="720"></canvas>
+<div id="netmsg" hidden></div>
+<button id="mute" class="icon" title="Som">🔊</button>
+
+<main id="menu" class="screen"></main>
+<main id="setup" class="screen" hidden></main>
+
+<main id="game" class="screen" hidden>
+  <header id="top"></header>
+  <aside id="party"></aside>
+  <section id="stage">
+    <div id="order"></div>
+    <div id="boardwrap">
+      <canvas id="board" width="960" height="640"></canvas>
+      <div id="panel" hidden></div>
+    </div>
+    <div id="actions"></div>
+    <div id="hint"></div>
+  </section>
+  <aside id="log"></aside>
+</main>
+
+<div id="arena" hidden>
+  <canvas id="gl"></canvas><canvas id="hud2d"></canvas>
+  <div id="vitals"></div>
+  <canvas id="minimap" width="360" height="240"></canvas>
+  <div id="me"><canvas width="144" height="144"></canvas><div class="info"></div></div>
+  <div id="goal"></div>
+  <div id="boss" hidden><b></b><div class="bar"><i></i></div></div>
+  <div id="help3d">Mouse mira · segure para carregar · Shift: toque rola, segure corre · V rola · C defende · Espaço pula · Z/X giram · ⚙️ ajustes</div>
+  <div id="skills"></div>
+  <button id="leave">✕ Menu</button>
+  <button id="gear" title="Controles e câmera">⚙️</button>
+  <div id="camprefs" hidden>
+    <b>Controles e câmera</b>
+    <label>Sensibilidade<input type="range" data-k="sens" min="0.4" max="2.2" step="0.1"></label>
+    <label>Distância<input type="range" data-k="zoom" min="7" max="24" step="0.5"></label>
+    <label>Altura da câmera<input type="range" data-k="pitch" min="0.3" max="1.1" step="0.05"></label>
+    <label class="check"><input type="checkbox" data-k="ahead"> Olhar na direção da mira</label>
+    <p>WASD andar · toque Shift rolar, segure correr · Espaço pulo (2x) · V ou clique direito rolar · C defender · Z/X ou arrastar com o direito girar · roda zoom · Q E R T itens</p>
+  </div>
+</div>
+
+<div id="dice" hidden><canvas width="220" height="220"></canvas><div></div></div>
+<div id="banner" hidden></div>
+<div id="modal" hidden></div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="world.js"></script>
+<script src="art.js"></script>
+<script src="audio.js"></script>
+<script src="models.js"></script>
+<script src="arena.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
