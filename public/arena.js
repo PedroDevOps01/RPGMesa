@@ -15,6 +15,10 @@
 
   // ---------- partículas ----------
   let parts = [], texts = [], shake = 0, dice = null;
+  // pausa de impacto: a imagem congela por um instante no golpe forte (só aqui na tela; a luta segue igual)
+  let stop = 0, stopWait = 0, clock = 0;
+  const impact = time => { if (prefs.impact && state && state.duel && stopWait <= 0) { stop = time; stopWait = time + 0.3; } };
+  const rival = u => u.side === 'h' && !!state.duel && !(opts.local.length === 1 && opts.local.includes(u.id));
   const dieCanvas = document.createElement('canvas'); dieCanvas.width = dieCanvas.height = 120;
   const PAL = { fire: ['#ff4b1f', '#ff9a2b', '#ffe27a'], meteor: ['#ff3b0f', '#ff8a1f', '#fff0a0'], ice: ['#7fdcff', '#e8fbff'], arcane: ['#b66bff', '#6bd0ff', '#ffffff'], holy: ['#ffe27a', '#ffffff'], heal: ['#6dffa0', '#e4ffe9'], shadow: ['#8b5cf6', '#3b1a66'], poison: ['#8ee83f', '#3d7a1a'], arrow: ['#f3e1b0'], volley: ['#f3e1b0', '#ffffff'], slash: ['#ffffff', '#cfe6ff'], whirl: ['#ffffff', '#ffd27a'], buff: ['#ffd23f'] };
   const pal = fx => PAL[fx] || PAL.slash;
@@ -32,7 +36,9 @@
       if (ev.t === 'pickup' || ev.t === 'revive') S.sfx(ev.t);
       if (ev.t === 'banner' && opts.mood) opts.mood();
       if (ev.t === 'num') texts.push({ x: ev.x, z: ev.z, y: 3 + Math.random() * 0.6, text: ev.text, color: ev.color, big: ev.big, age: 0 });
-      else if (ev.t === 'hit') { burst(ev.x, 1.4, ev.z, ['#e02a20', '#ff6040'], ev.crit ? 26 : 9, ev.crit ? 8 : 5); if (opts.local.includes(ev.id)) shake = 0.35; if (ev.crit) { shake = Math.max(shake, 0.25); if (!dice && !String(ev.id).startsWith('h')) { dice = { age: 0 }; S.sfx('dice'); } } S.sfx(ev.crit ? 'crit' : 'hit'); }
+      else if (ev.t === 'hit') { burst(ev.x, 1.4, ev.z, ['#e02a20', '#ff6040'], ev.crit ? 26 : 9, ev.crit ? 8 : 5); if (opts.local.includes(ev.id)) shake = 0.35; if (ev.crit) { shake = Math.max(shake, 0.25); if (!dice && !String(ev.id).startsWith('h')) { dice = { age: 0 }; S.sfx('dice'); } } S.sfx(ev.crit ? 'crit' : 'hit'); if (ev.crit || ev.k >= 0.05) impact(Math.min(0.12, 0.05 + (ev.k || 0) * 0.4 + (ev.crit ? 0.03 : 0))); }
+      else if (ev.t === 'parry') { S.sfx('parry'); shake = Math.max(shake, 0.3); impact(0.12); }
+      else if (ev.t === 'warn') { const u = unit(ev.id); if (u && rival(u)) { S.sfx('warn'); const v = shown.get(ev.id); if (v) Object.assign(v, { say: ev.name, sayT: 0.8 }); } }
       else if (ev.t === 'die') { burst(ev.x, 1.2, ev.z, ['#888888', '#bbbbbb', '#9b6cff'], 40, 7, 0.35); S.sfx('die'); }
       else if (ev.t === 'jump') S.sfx('click');
       else if (ev.t === 'banner') { texts.push({ x: W / 2, z: H / 2, y: 5, text: ev.text, color: '#ffd23f', big: true, age: -0.8 }); S.sfx('turn'); }
@@ -59,7 +65,7 @@
   let camYaw = Math.PI / 2, zoom = 13, drag = null, joy = null, held = false, guardHeld = false;
   let mouse = null, camView = null, aimPoint = null, rmb = null;
   // preferências de câmera, lembradas entre partidas
-  const prefs = { sens: 1, zoom: 13, pitch: 0.6, ahead: true };
+  const prefs = { sens: 1, zoom: 13, pitch: 0.6, ahead: true, impact: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem('cc-cam') || '{}')); } catch (e) { /* padrão */ }
   zoom = prefs.zoom;
   const savePrefs = () => { try { localStorage.setItem('cc-cam', JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
@@ -261,11 +267,17 @@
   // ---------- laço ----------
   let state = null, opts = { local: [] }, last = 0, acc = 0, raf = 0, shown = new Map(), combatId = 0, cam = null, sendT = 0, hudT = 0;
 
+  // no duelo em rede, cada um começa olhando para o rival
+  function startYaw() {
+    const me = state.duel && opts.local.length === 1 && state.heroes.find(h => h.id === opts.local[0]);
+    return me && me.px > Wd.W / 2 ? -Math.PI / 2 : Math.PI / 2;
+  }
+
   function open(s, o) {
     if (!gl) { alert('Este navegador não tem WebGL. Use o modo Mesa (turnos).'); return; }
     if (!U) U = Gfx.init(gl);
     state = s; opts = o;
-    if (s.combat.id !== combatId) { combatId = s.combat.id; shown = new Map(); parts = []; texts = []; cam = null; camYaw = Math.PI / 2; barKey = ''; }
+    if (s.combat.id !== combatId) { combatId = s.combat.id; shown = new Map(); parts = []; texts = []; cam = null; camYaw = startYaw(); barKey = ''; }
     if (root.hidden) {
       const me = s.heroes.find(q => q.id === o.local[0]) || s.heroes[0];
       portrait($('#me canvas'), me.kind, me.gear, { head: true, evo: me.evo });
@@ -277,11 +289,10 @@
   function frame(now) {
     if (!state || !state.combat) return;
     raf = requestAnimationFrame(frame);
-    if (state.combat.id !== combatId) { combatId = state.combat.id; shown = new Map(); parts = []; texts = []; cam = null; camYaw = Math.PI / 2; barKey = ''; if (opts.mood) opts.mood(); }
+    if (state.combat.id !== combatId) { combatId = state.combat.id; shown = new Map(); parts = []; texts = []; cam = null; camYaw = startYaw(); barKey = ''; if (opts.mood) opts.mood(); }
     talk();
     // o 1º quadro pode ter horário anterior à abertura: nunca andar para trás
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
-    const t = now / 1000;
     if (opts.net) {
       if ((sendT += dt) > 0.06 || Object.keys(press[0]).length) { sendT = 0; const mine = inputs()[opts.local[0]]; if (mine) opts.net(mine); }
     } else {
@@ -295,7 +306,10 @@
       }
       if (state.phase !== 'combat') { const s = state; close(); return opts.done(s); }
     }
-    render(dt, t);
+    const frozen = stop > 0;
+    stop -= dt; stopWait -= dt;
+    if (!frozen) clock += dt;
+    render(frozen ? 0 : dt, clock);
   }
   const strip = inp => Object.fromEntries(Object.entries(inp).map(([k, v]) => [k, { mx: v.mx, mz: v.mz, attack: v.attack, sprint: v.sprint, guard: v.guard, aim: v.aim }]));
 
@@ -408,7 +422,7 @@
       if (u.side === 'h' && u.hp <= 0) { const k = Math.min(1, (u.rev || 0) / 2.5); for (let i = 0; i < 24; i++) { const a2 = i / 24 * 6.283; dot(tr(v.x + Math.cos(a2) * 1.6, 0.15, v.z + Math.sin(a2) * 1.6), 0, 0, 0, 0.25, 0.1, 0.25, i / 24 < k ? '#5cff8a' : '#ff5a4a', 1); } for (let i = 0; i < 3; i++) dot(tr(v.x, 2.2 + i * 0.3 + Math.sin(t * 4) * 0.2, v.z), 0, 0, 0, i === 1 ? 0.7 : 0.2, 0.2, 0.2, '#5cff8a', 1); }
       Gfx.outline(look(u.kind) === 'dragao' ? 0.05 : 0.032);
       Gfx.tint(u.side === 'm' && MONSTERS[u.kind].tint);
-      (MODEL[look(u.kind)] || MODEL.goblin)(lookScale(P, u.kind), { t: t + Number(u.id.slice(1)), walk: u.walk && u.hp > 0, anim: u.anim, wind: u.wind, gear: u.gear, draw: u.charge, evoTint: u.evo && window.DATA.EVOS[u.evo].color });
+      (MODEL[look(u.kind)] || MODEL.goblin)(lookScale(P, u.kind), { t: t + Number(u.id.slice(1)), walk: u.walk && u.hp > 0, anim: u.anim, wind: u.wind, gear: u.gear, draw: u.side === 'h' && u.wind > 0 ? 1 : u.charge, evoTint: u.evo && window.DATA.EVOS[u.evo].color });
       if (u.evo && u.hp > 0) Gfx.evolved(P, window.DATA.EVOS[u.evo].color, t, (u.level || state.level) >= 9);
       Gfx.tint(null);
       if (u.side === 'm' && Gfx.DECOR[u.kind]) Gfx.DECOR[u.kind](lookScale(P, u.kind), { t: t + Number(u.id.slice(1)) });
@@ -472,6 +486,13 @@
       for (let i = 0; i < 32; i++) { const a = i / 32 * 6.283; box(mul(tr(z.x + Math.cos(a) * z.r, 0.08, z.z + Math.sin(a) * z.r), ry(-a)), 0, 0, 0, 0.25, 0.1, z.r * 0.18, '#ff3020', 1, 0.95); }
       box(mul(tr(z.x, 0.06, z.z), ry(0.78)), 0, 0, 0, z.r * 1.4 * k, 0.04, z.r * 1.4 * k, '#ff6020', 1, 0.45);
     }
+    for (const u of cur) { // rival preparando um golpe: o anel fecha na hora de rolar ou aparar; o círculo é o alcance
+      const v = shown.get(u.id);
+      if (!v || u.hp <= 0 || !(u.wind > 0) || !rival(u)) continue;
+      const k = Math.min(1, u.wind / (u.warn >= 13 ? 0.7 : 0.35)), r = 1 + 2.4 * k;
+      for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283; box(mul(tr(v.x + Math.cos(a) * r, 1.2, v.z + Math.sin(a) * r), ry(-a)), 0, 0, 0, 0.12, 0.12, r * 0.2, '#ff3020', 1, 0.95); }
+      if (u.warn > 0) for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283; box(mul(tr(v.x + Math.cos(a) * u.warn, 0.1, v.z + Math.sin(a) * u.warn), ry(-a)), 0, 0, 0, 0.25, 0.1, u.warn * 0.1, '#ff3020', 1, 0.9); }
+    }
     for (const p of parts) dot(tr(p.x, p.y, p.z), 0, 0, 0, p.size, p.size, p.size, p.col, 1, 1 - p.age / p.life);
 
     // nomes, barras de vida e números de dano em 2D
@@ -483,11 +504,21 @@
       const v = shown.get(u.id);
       if (!v || (u.side === 'm' && u.hp <= 0)) continue;
       const shape = look(u.kind), tall = (shape === 'dragao' ? 6 : shape === 'ogro' ? 4.6 : shape === 'necro' ? 4.3 : u.elite ? 4 : 3.2) * (u.side === 'm' && MONSTERS[u.kind].scale ? Math.max(1, MONSTERS[u.kind].scale * 0.9) : 1);
-      const p = screen(v.x, tall + v.y, v.z);
+      const p = screen(v.x, tall + v.y + (u.side === 'h' && u.mount && u.hp > 0 ? 1.2 : 0), v.z);
       if (!p) continue;
+      if (rival(u)) p[1] = Math.max(p[1], 62); // o aviso nunca sai pelo topo da tela
       hc.font = 'bold 12px Georgia'; hc.lineWidth = 3; hc.strokeStyle = '#000';
       const name = u.hp <= 0 ? `💀 ${u.name} — fique perto para reanimar` : (u.wind > 0 ? '! ' : '') + u.name;
       hc.strokeText(plain(name), p[0], p[1] - 9); hc.fillStyle = u.side === 'h' ? '#dff0ff' : '#ffd0c8'; hc.fillText(plain(name), p[0], p[1] - 9);
+      if (u.hp > 0 && rival(u) && (u.wind > 0 || u.charge >= 0.55)) { // vermelho: golpe saindo; amarelo: golpe carregado pronto
+        hc.font = '900 44px Georgia'; hc.lineWidth = 6; hc.strokeText('!', p[0], p[1] - 26);
+        hc.fillStyle = u.wind > 0 ? '#ff4030' : '#ffd23f'; hc.fillText('!', p[0], p[1] - 26);
+      }
+      if (u.hp > 0 && v.sayT > 0) { // nome do golpe ao lado do "!"
+        v.sayT -= dt; hc.textAlign = 'left'; hc.font = '900 20px Georgia'; hc.lineWidth = 4;
+        hc.strokeText(plain(v.say), p[0] + 14, p[1] - 34); hc.fillStyle = '#ff8a70'; hc.fillText(plain(v.say), p[0] + 14, p[1] - 34);
+        hc.textAlign = 'center';
+      }
       hc.fillStyle = '#000b'; hc.fillRect(p[0] - 30, p[1] - 4, 60, 8);
       const k = u.hp > 0 ? u.hp / u.max : (u.rev || 0) / 2.5;
       hc.fillStyle = u.hp <= 0 ? '#7fd4ff' : u.side === 'h' ? '#4ddb6a' : '#e8402a'; hc.fillRect(p[0] - 29, p[1] - 3, 58 * k, 6);

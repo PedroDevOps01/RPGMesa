@@ -32,9 +32,19 @@ function savedInfo() {
 function persist() {
   if (!game || game.phase === 'combat' || game.arena || game.duel) return;
   if (game.phase === 'end') return fs.rm(SAVE, { force: true }, () => {});
-  fs.writeFile(SAVE, JSON.stringify(game), e => e && console.error('Não salvou:', e.message));
+  try { // grava num temporário e troca: uma queda no meio não corrompe o save
+    fs.writeFileSync(SAVE + '.tmp', JSON.stringify(game));
+    fs.renameSync(SAVE + '.tmp', SAVE);
+  } catch (e) { console.error('Não salvou:', e.message); }
 }
 const online = pid => [...clients.values()].includes(pid);
+// no lobby, quem fechou a aba libera o lugar (e a coroa de anfitrião)
+function dropGhost(pid) {
+  const i = players.findIndex(p => p.pid === pid);
+  if (game || i < 0 || online(pid)) return;
+  players.splice(i, 1);
+  broadcast();
+}
 
 // Cada cliente só recebe o próprio id como dono; os demais ficam anônimos.
 function view(state, pid) {
@@ -87,7 +97,7 @@ function handle(body) {
         if (defs.length >= 4) break;
         if (!defs.some(d => d.cls === cls)) defs.push({ cls, name: CLASSES[cls].name, ai: true });
       }
-      game = E.create(defs, body.diff, !!body.action, body.phases);
+      game = E.create(defs, body.diff, !!body.action, body.phases, Object.assign({}, body.duel, { foe: 'jogador' })); // na rede o rival é sempre gente
       inputs = {};
       const ev = [{ t: 'banner', text: 'Coroa de Cinzas', sub: 'A aventura começa' }];
       broadcast(ev);
@@ -111,7 +121,7 @@ function handle(body) {
     return true;
   }
   if (idx < 0) return false; // espectadores não agem
-  if (type === 'reset') { game = null; clearTimeout(aiTimer); broadcast(); return true; }
+  if (type === 'reset') { game = null; clearTimeout(aiTimer); players = players.filter(p => online(p.pid)); broadcast(); return true; }
   if (type === 'input') {
     const h = game.heroes.find(q => q.owner === pid), i = body.input;
     if (!h || !i || typeof i !== 'object') return false;
@@ -126,6 +136,12 @@ function handle(body) {
   if (game.phase === 'combat' && !game.action) {
     const u = E.current(game);
     if (u.side !== 'h' || u.owner !== pid) return false;
+  }
+  // no duelo em rede, ninguém decide pelo outro: cada um confirma e sorteia só o seu herói
+  if (game.duel) {
+    const h = game.heroes.find(q => q.owner === pid);
+    if (!h || !['ready', 'reroll', 'pick'].includes(body.action.type)) return false;
+    body.action = { type: body.action.type, hero: h.id, slot: body.action.slot, id: body.action.id };
   }
   // cada um só gerencia o próprio herói (ou um companheiro da IA)
   if (['buy', 'learn', 'equip', 'sell', 'forget', 'evolve', 'attr', 'pet', 'mount', 'forge', 'contract'].includes(body.action.type)) {
@@ -147,14 +163,15 @@ function handle(body) {
 }
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); return res.end(); }
   if (req.method === 'GET' && url.pathname === '/events') {
     const pid = url.searchParams.get('pid') || '';
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     clients.set(res, pid);
     push(res, pid);
     updateAbsent();
-    req.on('close', () => { clients.delete(res); setTimeout(updateAbsent, 8000); });
+    req.on('close', () => { clients.delete(res); setTimeout(() => { dropGhost(pid); updateAbsent(); }, 8000); });
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api') {

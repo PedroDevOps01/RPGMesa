@@ -32,6 +32,7 @@
     return u.haste > 0 ? cd * 0.5 : cd;
   }
   const skills = u => E.abilitiesOf(u);
+  const isFreeAttack = ab => ['atk', 'save'].includes(ab.type) && !ab.slot && !ab.uses;
   const ready = (u, ab) => !(u.cd[ab.id] > 0) && (!ab.slot || u.slots >= ab.slot);
   const reachOf = (u, ab) => (isMelee(ab) ? 2.6 : ab.radius && ab.target === 'self' ? ab.radius * T * 0.8 : ab.range * T);
 
@@ -56,7 +57,9 @@
     const x = u.px - fromX, z = u.pz - fromZ, l = len(x, z) || 1;
     u.kx += x / l * power; u.kz += z / l * power;
   }
+  const parrying = t => t.side === 'h' && t.guard > 0 && t.guard < 0.28; // defesa no tempo certo
   function stun(s, m, time) {
+    if (m.side === 'h' && (m.roll > 0 || parrying(m))) return; // rolar ou aparar também evita o atordoamento
     if (m.side === 'm' && boss(m)) time *= 0.3;
     m.stun = Math.max(m.stun || 0, time);
     if (m.side === 'm' && !boss(m) && m.wind > 0) { m.wind = 0; s.combat.zones = s.combat.zones.filter(z => z.by !== m.id); }
@@ -88,8 +91,8 @@
     if (!alive(t) || t.roll > 0) return;
     if (s.duel) amt *= 0.21 * (src && src.power || 1) * (1 + Math.max(0, (s.combat.clock || 0) - 40) / 12); // morte súbita depois de 40s // entre heróis o dano é reduzido, senão um golpe decide a rodada
     if (t.side === 'h' && t.guard > 0) {
-      if (t.guard < 0.28) { // defesa no tempo certo
-        num(ev, t, 'APARADO!', '#7fe3ff', true); ev.push({ t: 'fx', fx: 'ice', x: t.px, z: t.pz, r: 1.5 });
+      if (parrying(t)) {
+        num(ev, t, 'APARADO!', '#7fe3ff', true); ev.push({ t: 'parry', id: t.id }); ev.push({ t: 'fx', fx: 'ice', x: t.px, z: t.pz, r: 1.5 });
         if (src) { stun(s, src, 1.8); push(src, t.px, t.pz, 10); }
         t.st = Math.min(100, t.st + 30);
         return;
@@ -98,7 +101,7 @@
     }
     t.hp = Math.max(0, t.hp - Math.max(1, Math.round(amt)));
     num(ev, t, (crit ? 'CRÍTICO ' : '-') + Math.max(1, Math.round(amt)), t.side === 'h' ? '#ff6b5a' : crit ? '#ffd23f' : '#fff', crit);
-    ev.push({ t: 'hit', id: t.id, x: t.px, z: t.pz, crit });
+    ev.push({ t: 'hit', id: t.id, x: t.px, z: t.pz, crit, k: Math.min(1, amt / t.max) });
     if (!alive(t)) {
       ev.push({ t: 'die', x: t.px, z: t.pz });
       t.rev = 0;
@@ -226,6 +229,21 @@
     });
   }
 
+  // no duelo, habilidades de ataque e o golpe supremo avisam antes de sair: dá tempo de rolar, aparar ou interromper
+  const WARN = { skill: 0.35, ult: 0.7 };
+  const warns = ab => ['atk', 'save', 'auto'].includes(ab.type) && !isFreeAttack(ab);
+  function begin(s, h, ab, ev) {
+    if (!ab || !s.duel || !warns(ab)) return cast(s, h, ab, ev);
+    if (h.windup || !ready(h, ab)) return false;
+    return windup(h, { ab: ab.id, t: WARN.skill }, ab.target === 'self' ? reachOf(h, ab) : 0, ab.name, ev);
+  }
+  function windup(h, what, r, name, ev) {
+    h.windup = what; h.wind = what.t; h.warn = r; h.charge = 0;
+    ev.push({ t: 'warn', id: h.id, name });
+    return true;
+  }
+  const calm = h => { h.windup = null; h.wind = 0; h.warn = 0; };
+
   function cast(s, u, ab, ev, charge) {
     if (!ab || !ready(u, ab)) return false;
     const units = E.units(s), foes = units.filter(o => isFoe(s, u, o) && alive(o)), friends = units.filter(o => !isFoe(s, u, o));
@@ -247,6 +265,8 @@
     else if (ab.type === 'auto') { target = (aimPoint && nearest(foes, aimPoint, 6)) || nearest(foes, u, range); if (!target) return false; }
     else if (ab.target === 'tile' && ab.type !== 'blink') { target = aimPoint || nearest(foes, u, range); if (!target) return false; }
     u.cd[ab.id] = cooldown(u, ab) * (heavy ? 1.6 : 1);
+    // no duelo os ataques grátis dividem a recarga: alternar lâmina e arco não dobra o dano
+    if (s.duel && u.side === 'h' && isFreeAttack(ab)) for (const o of skills(u)) if (o !== ab && isFreeAttack(o)) u.cd[o.id] = Math.max(u.cd[o.id] || 0, u.cd[ab.id]);
     u.mult = !chargeable(ab) || u.side !== 'h' ? 1 : isMelee(ab) ? (heavy ? 1.8 : 1) : 0.6 + 0.9 * p;
     if (heavy) u.st -= 20 * sta(u)[0];
     if (ab.slot) u.slots -= ab.slot;
@@ -264,7 +284,7 @@
       for (const o of ab.radius ? friends : [target || u]) heal(o, amt, ev);
     } else if (ab.buff === 'bless') friends.forEach(o => { o.bless = true; ev.push({ t: 'fx', fx: 'holy', x: o.px, z: o.pz, r: 1 }); });
     else if (ab.buff === 'mark') u.mark = target.id;
-    else if (ab.type === 'surge') { u.haste = 6; u.cd = { surto: u.cd.surto }; ev.push({ t: 'fx', fx: 'buff', x: u.px, z: u.pz, r: 2 }); }
+    else if (ab.type === 'surge') { u.haste = s.duel ? 4 : 6; u.cd = { surto: u.cd.surto }; ev.push({ t: 'fx', fx: 'buff', x: u.px, z: u.pz, r: 2 }); }
     else if (ab.type === 'blink') {
       ev.push({ t: 'fx', fx: 'shadow', x: u.px, z: u.pz, r: 1.5 });
       const jump = aimPoint ? Math.min(9, len(aimPoint.px - u.px, aimPoint.pz - u.pz)) : 8;
@@ -440,9 +460,10 @@
 
   // golpe supremo: enche lutando e vale um golpe enorme por classe
   const ULT = { guerreiro: ['Juramento de Aço', 'meteor'], mago: ['Apocalipse Arcano', 'arcane'], ladino: ['Mil Sombras', 'shadow'], clerigo: ['Julgamento Divino', 'holy', true], patrulheiro: ['Dilúvio de Flechas', 'arrow'], barbaro: ['Cólera do Titã', 'meteor'], bardo: ['Sinfonia Final', 'holy', true], druida: ['Despertar da Floresta', 'poison', true], valquiria: ['Fúria de Valhala', 'holy'] };
-  function ultimate(s, h, ev) {
+  function ultimate(s, h, ev, go) {
     if (!(h.ult >= 100)) return;
     const [name, fx, heals] = ULT[h.kind];
+    if (s.duel && !go) { if (!h.windup) windup(h, { ult: true, t: WARN.ult }, 13, name, ev); return; }
     h.ult = 0; h.anim = 0.35;
     ev.push({ t: 'banner', text: name, sub: h.name });
     ev.push({ t: 'fx', fx, x: h.px, z: h.pz, r: 10 });
@@ -588,11 +609,11 @@
       if (h.maxSlots && h.slots < h.maxSlots && (h.regen += dt) > 9) { h.regen = 0; h.slots++; }
       const inp = h.ai ? bot(s, h) : inputs[h.id] || {};
       h.aim = !h.ai && inp.aim ? inp.aim : null;
-      if (s.duel && h.stun > 0) { h.stun -= dt; h.walk = false; h.charge = 0; h.held = false; continue; }
+      if (s.duel && h.stun > 0) { h.stun -= dt; h.walk = false; h.charge = 0; h.held = false; h.guard = 0; calm(h); continue; }
       h.stun = 0;
       // fôlego: rolar, correr, defender e golpes pesados
       const [cost, regen, pause] = sta(h);
-      const guarding = !!inp.guard && h.st > 5 && h.air === 0;
+      const busy = !!h.windup, guarding = !!inp.guard && h.st > 5 && h.air === 0 && !busy;
       h.guard = guarding ? h.guard + dt : 0;
       const moving = !!(inp.mx || inp.mz), sprint = !!inp.sprint && moving && h.st > 2 && !guarding;
       if (h.st < h.lastSt) h.stWait = pause * 0.5; // só esforços bruscos pausam a recuperação // gastou: demora a voltar
@@ -601,12 +622,12 @@
       if (guarding) h.st -= 9 * cost * dt; else if (sprint) h.st -= 24 * cost * dt;
       h.lastSt = h.st;
       if (inp.dodge && !(h.cd.dodge > 0) && h.st >= 25 * cost) { // rolamento: rápido e invulnerável
-        h.cd.dodge = 0.7; h.roll = 0.32; h.st -= 25 * cost; h.charge = 0;
+        h.cd.dodge = 0.7; h.roll = 0.32; h.st -= 25 * cost; h.charge = 0; calm(h); // rolar cancela o golpe preparado
         if (moving) h.face = h.rollDir = Math.atan2(inp.mx, inp.mz); else h.rollDir = h.face;
         ev.push({ t: 'jump', id: h.id });
       }
       if (h.roll > 0) { h.vx = Math.sin(h.rollDir) * 24; h.vz = Math.cos(h.rollDir) * 24; h.px += h.vx * dt; h.pz += h.vz * dt; collide(s, h); }
-      else steer(s, h, inp.mx || 0, inp.mz || 0, dt, h.speed * 1.72 * pace(h) * (sprint ? 1.5 : guarding ? 0.4 : h.charge > 0.2 ? 0.55 : 1), h.charge > 0 || inp.attack ? h.aim : null);
+      else steer(s, h, inp.mx || 0, inp.mz || 0, dt, h.speed * 1.72 * pace(h) * (busy ? 0.5 : sprint ? 1.5 : guarding ? 0.4 : h.charge > 0.2 ? 0.55 : 1), busy || h.charge > 0 || inp.attack ? h.aim : null);
       if (h.flies) { // voadores: Espaço sobe e fica fora do alcance dos golpes no chão
         if (inp.jump && h.st >= 30 * cost && !(h.soar > 0)) { h.soar = 2.2; h.st -= 30 * cost; ev.push({ t: 'jump', id: h.id }); }
       }
@@ -617,10 +638,14 @@
       if (h.mount === 'dragaom' && (h.aura = (h.aura === undefined ? 4 : h.aura) - dt) <= 0) { const t = nearest(targets(s, h).filter(alive), h, 99); h.aura = t && dist(h, t) < 12 ? 4 : 0.5; if (h.aura === 4) { ev.push({ t: 'fx', fx: 'fire', x: t.px, z: t.pz, r: 3.5 }); for (const o of targets(s, h)) if (alive(o) && len(o.px - t.px, o.pz - t.pz) < 3.5) { hurt(s, o, 10 + 4 * s.level, ev, false, h); o.burn = 3; } } }
       for (const q of c.drops || []) if (!q.gone && (!q.owner || q.owner === h.id) && len(h.px - q.px, h.pz - q.pz) < 1.5) { q.gone = true; num(ev, h, E.pickup(s, h, q.item), '#ffd23f', true); ev.push({ t: 'fx', fx: 'holy', x: q.px, z: q.pz, r: 1.5 }); ev.push({ t: 'pickup' }); }
       const list = skills(h), basic = list[0];
-      if (Number.isInteger(inp.skill)) cast(s, h, list[inp.skill], ev);
+      if (h.windup) {
+        h.wind = h.windup.t -= dt;
+        if (h.windup.t <= 0) { const q = h.windup; calm(h); if (q.ult) ultimate(s, h, ev, true); else cast(s, h, ABILITIES[q.ab], ev); }
+      } else if (Number.isInteger(inp.skill)) begin(s, h, list[inp.skill], ev);
       h.ult = Math.min(100, (h.ult || 0) + dt * 0.7);
       if (inp.ult || (h.ai && h.ult >= 100 && targets(s, h).some(m => alive(m) && dist(h, m) < 11))) ultimate(s, h, ev);
-      if (h.ai) { if (inp.attack && !(h.anim > 0)) cast(s, h, basic, ev, chargeable(basic) && !isMelee(basic) ? 0.5 : 0); }
+      if (h.windup) h.held = !!inp.attack; // preparando: sem golpe comum
+      else if (h.ai) { if (inp.attack && !(h.anim > 0)) cast(s, h, basic, ev, chargeable(basic) && !isMelee(basic) ? 0.5 : 0); }
       else {
         const press = !!inp.attack && !h.held, release = !inp.attack && h.held;
         h.held = !!inp.attack;
@@ -674,7 +699,7 @@
     if (chief && !c.summoned && chief.hp < chief.max * 0.55 && (s.heroes.length > 1 || s.level >= 7)) { // chefe ferido chama reforços
       c.summoned = true;
       const hp = Math.round(chief.max * 0.05);
-      [8, 16].forEach((pz, i) => c.mons.push({ id: 's' + i, side: 'm', kind: MONSTERS[chief.kind].minion || 'esqueleto', name: 'Servo do Chefe', hp, max: hp, ac: 12, speed: 5, used: {}, level: 1, x: 0, y: 0, px: W * 3 - 3, pz, wind: 0, rest: 1, face: -1.57, kx: 0, kz: 0, vx: 0, vz: 0, dot: 0 }));
+      [8, 16].forEach((pz, i) => c.mons.push({ id: 's' + i, side: 'm', kind: MONSTERS[chief.kind].minion || 'esqueleto', name: 'Servo do Chefe', hp, max: hp, ac: 12, speed: 5, used: {}, level: 1, x: 0, y: 0, px: W - 3, pz, wind: 0, rest: 1, face: -1.57, kx: 0, kz: 0, vx: 0, vz: 0, dot: 0 }));
       ev.push({ t: 'banner', text: chief.name, sub: 'Chama seus servos!' });
     }
     c.zones = c.zones.filter(z => {
@@ -701,7 +726,7 @@
 
   // Dados enviados pelo servidor a cada quadro.
   function snapshot(s) {
-    const pick = u => ({ id: u.id, px: u.px, pz: u.pz, face: u.face, hp: u.hp, anim: u.anim, air: u.air, walk: u.walk, slots: u.slots, cd: u.cd, rev: u.rev, wind: u.wind, roll: u.roll, st: u.st, charge: u.charge, guard: u.guard, stun: u.stun, burn: u.burn, poison: u.poison, kind: u.kind, name: u.name, max: u.max, side: u.side, elite: u.elite, tier: u.tier, evo: u.evo, flies: u.flies, ult: u.ult, gold: u.gold, rage: u.rage, pet: u.pet, mount: u.mount, ppx: u.ppx, ppz: u.ppz, near: u.near });
+    const pick = u => ({ id: u.id, px: u.px, pz: u.pz, face: u.face, hp: u.hp, anim: u.anim, air: u.air, walk: u.walk, slots: u.slots, cd: u.cd, rev: u.rev, wind: u.wind, warn: u.warn, roll: u.roll, st: u.st, charge: u.charge, guard: u.guard, stun: u.stun, burn: u.burn, poison: u.poison, kind: u.kind, name: u.name, max: u.max, side: u.side, elite: u.elite, tier: u.tier, evo: u.evo, flies: u.flies, ult: u.ult, gold: u.gold, rage: u.rage, pet: u.pet, mount: u.mount, ppx: u.ppx, ppz: u.ppz, near: u.near });
     return { id: s.combat.id, potions: s.potions, items: s.items, units: E.units(s).map(pick), shots: s.combat.shots, zones: s.combat.zones, orbs: s.combat.orbs, barrels: s.combat.barrels, effects: s.combat.effects, chests: s.combat.chests, traps: s.combat.traps, drops: s.combat.drops };
   }
 

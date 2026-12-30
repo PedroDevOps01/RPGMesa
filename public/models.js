@@ -700,8 +700,12 @@
     ink = keep;
     // obstáculos
     for (const [bx, by] of c.blocks) {
-      const x = bx * T + T / 2, z = by * T + T / 2, P = tr(x, 0, z), k = bx * 7 + by;
-      if (th2 === 'crypt') { column(P, 0, 1.6, 0, 1.9, 3.2, 1.9, '#8a88a2'); flame(mul(P, tr(0, 3.25, 0)), t, bx); rock(P, .85, .2, .6, .7, .45, .6, th.rock[1], k); }
+      const x = bx * T + T / 2, z = by * T + T / 2, k = bx * 7 + by;
+      // entre a câmera e o herói o obstáculo fica baixo, para não escondê-lo
+      const along = view ? (x - view.x) * Math.sin(view.yaw) + (z - view.z) * Math.cos(view.yaw) : 1;
+      const low = along < .5 && along > -6 && Math.abs((x - view.x) * Math.cos(view.yaw) - (z - view.z) * Math.sin(view.yaw)) < 2.4;
+      const P = low ? mul(tr(x, 0, z), sc(1, .35, 1)) : tr(x, 0, z);
+      if (th2 === 'crypt') { column(P, 0, 1.6, 0, 1.9, 3.2, 1.9, '#8a88a2'); if (!low) flame(mul(P, tr(0, 3.25, 0)), t, bx); rock(P, .85, .2, .6, .7, .45, .6, th.rock[1], k); }
       else boulder(P, k, 1, th, th2 === 'forest' ? th.leaf[1] : th2 === 'swamp' ? '#66803a' : th2 === 'snow' ? '#f4faff' : null);
       ink = 0; for (let j = 0; j < 4; j++) { const a = j * 1.7 + k; grass(x + Math.cos(a) * 1.2, z + Math.sin(a) * 1.2, .55, th.grass[j % 3], t, k + j); } ink = keep;
       if (th2 === 'lair') for (let j = 0; j < 3; j++) rock(mul(P, rz((j - 1) * -.25)), -.5 + j * .5, 1.5, .2, .42, 1 + (j % 2) * .6, .42, '#ff8a30', j, .7);

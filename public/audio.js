@@ -80,6 +80,8 @@
     hit: () => { noise(0.15, 0.7, 700); tone(130, 0.2, 'square', 0.15, master, 0, 50); },
     crit: () => { noise(0.4, 1, 1500); tone(880, 0.5, 'square', 0.2, master, 0, 220); },
     miss: () => noise(0.18, 0.15, 3000),
+    warn: () => { tone(740, 0.09, 'square', 0.16, master); tone(988, 0.12, 'square', 0.16, master, 0.09); },
+    parry: () => { tone(1760, 0.35, 'triangle', 0.3, master); tone(2637, 0.45, 'sine', 0.2, master, 0.02); noise(0.12, 0.6, 6000); },
     die: () => tone(220, 0.7, 'sawtooth', 0.2, master, 0, 40),
     level: () => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.5, 'square', 0.12, master, i * 0.11)),
     coin: () => { tone(988, 0.1, 'square', 0.12, master); tone(1318, 0.3, 'square', 0.12, master, 0.08); },

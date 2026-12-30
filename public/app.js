@@ -68,6 +68,7 @@
     m.hidden = false;
     m.innerHTML = `<div class="box"><h2>Como Jogar</h2>
       <p><b>Ação 3D:</b> WASD anda, mire com o mouse, clique ataca, 1–9 habilidades, Espaço pula, <br><b>Arco e cajado:</b> segure o clique para tensionar e solte; carga máxima atravessa (arco) ou explode (magia). Mire com o mouse.<br><b>Espada:</b> toque encadeia golpes; segure e solte para um golpe pesado; ataque no ar para esmagar o chão.<br>Um toque no Shift (ou V, ou clique direito) rola; segurado, corre. Z/X giram a câmera e ⚙️ ajusta os controles. C defende (no tempo certo, apara e atordoa). Espaço duas vezes = pulo duplo (quem voa, sobe). G solta o golpe supremo quando a barra enche. Há baús para abrir e armadilhas de espinhos nas arenas. Botão direito gira a câmera. Q E R T usam itens. Acerte os barris vermelhos para explodi-los, pegue os orbes verdes para curar e encadeie 3 golpes para um combo. Saia dos círculos vermelhos! Fique perto de um aliado caído para reanimá-lo.</p>
+      <p><b>Duelo 1x1:</b> escolha 1 de 3 em cada item, na mesma raridade. Quem perde a rodada pode trocar um. Um anel e um “!” vermelhos avisam que o rival vai soltar uma habilidade: role, apare (C na hora certa) ou atordoe para interromper. “!” amarelo é golpe carregado.</p>
       <p><b>Loja, Mochila e Habilidades:</b> botões no topo, fora do combate.</p>
       <p><i>Modo Mesa (turnos):</i></p>
       <p><b>História:</b> escolha o que o grupo faz. Testes rolam um d20 + seu bônus contra uma dificuldade (CD).</p>
@@ -83,6 +84,32 @@
   const NAMES = ['Aldric', 'Lyra', 'Nix', 'Irmã Vela', 'Thorn', 'Brakk', 'Melo', 'Sílvia', 'Freya'];
   const ICONS = { guerreiro: '⚔️', mago: '🔮', ladino: '🗡️', clerigo: '✨', patrulheiro: '🏹', barbaro: '🪓', bardo: '🎵', druida: '🌿', valquiria: '🪽' };
   const STAT = { str: 'FOR', dex: 'DES', con: 'CON', int: 'INT', wis: 'SAB', cha: 'CAR' };
+  const PET_ICONS = { lobo: '🐺', fada: '🕊', dragao: '🐉' };
+  const MOUNT_ICONS = { cavalo: '🏃', javali: '💪', grifo: '🪽', dragaom: '🐉', unicornio: '🌟', fenrir: '🐺' };
+  // opções do duelo, lembradas entre partidas
+  const DUEL_FIELDS = [
+    ['foe', 'Adversário', [['jogador', 'Outro jogador'], ['bot', 'Computador']]],
+    ['mount', 'Montaria', [[true, 'Com'], [false, 'Sem']]],
+    ['pet', 'Pet', [[true, 'Com'], [false, 'Sem']]],
+    ['rounds', 'Rodadas', [[1, 'Única'], [3, 'Melhor de 3'], [5, 'Melhor de 5']]],
+    ['gear', 'Itens', [['lendario', 'Lendários'], ['epico', 'Épicos'], ['basico', 'Iniciais']]],
+    ['skills', 'Habilidades extras', [[0, 'Nenhuma'], [1, '1'], [2, '2']]],
+    ['pick', 'Classe', [[false, 'Sorteada'], [true, 'Cada um escolhe']]],
+    ['choice', 'Sorteio', [[true, 'Escolher 1 de 3'], [false, 'Tudo sorteado']]],
+    ['comeback', 'Quem perde a rodada', [[true, 'Troca 1 item'], [false, 'Mantém tudo']]],
+    ['mirror', 'Espelho', [[false, 'Não'], [true, 'Tudo igual, sem escolha']]],
+  ];
+  const duelCfg = {};
+  try { Object.assign(duelCfg, JSON.parse(store.get('cc-duel') || '{}')); } catch (e) { /* padrão */ }
+  for (const [k, list] of Object.entries(E.DUEL_OPTS)) if (!list.includes(duelCfg[k])) duelCfg[k] = list[0];
+  const duelPanel = skip => `<div class="box duel-opts">${DUEL_FIELDS.filter(f => f[0] !== skip).map(([k, label, list]) => `<div class="opt">${label}<div class="seg">${list.map(([v, n]) => `<button data-opt="${k}" data-v="${v}" class="${duelCfg[k] === v ? 'sel' : ''}">${n}</button>`).join('')}</div></div>`).join('')}</div>`;
+  const bindDuelPanel = done => {
+    for (const b of document.querySelectorAll('[data-opt]')) click(b, () => {
+      duelCfg[b.dataset.opt] = E.DUEL_OPTS[b.dataset.opt].find(v => String(v) === b.dataset.v);
+      store.set('cc-duel', JSON.stringify(duelCfg));
+      done();
+    });
+  };
   const statBars = k => Object.entries(CLASSES[k].stats).map(([n, v]) => `<div>${STAT[n]}<i><b style="width:${v / 18 * 100}%"></b></i>${v}</div>`).join('');
   const staText = k => { const [c, r] = window.World.STAMINA[k]; return `${c <= 0.8 ? 'gasta pouco' : c < 1.1 ? 'gasto médio' : 'gasta muito'}, ${r >= 12 ? 'recupera rápido' : r >= 10 ? 'recuperação média' : 'recupera devagar'}`; };
   const classOptions = sel => Object.entries(CLASSES).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${c.name}</option>`).join('');
@@ -94,20 +121,23 @@
     let list = order.slice(0, mode === 'solo' ? 4 : 2).map((cls, i) => ({ cls, name: NAMES[Object.keys(CLASSES).indexOf(cls)], ai: mode === 'solo' && i > 0 }));
     let diff = 'normal', style = 'action';
     const duel = phases === -2;
-    const isAI = (h, i) => (mode === 'local' ? style === 'action' && i > 1 : h.ai);
+    const isAI = (h, i) => (duel ? duelCfg.foe === 'bot' && i === 1 : mode === 'local' ? style === 'action' && i > 1 : h.ai);
+    const mirrored = i => duel && duelCfg.mirror && i > 0;
+    const chooses = i => !duel || (duelCfg.pick && !mirrored(i)); // no duelo, a classe pode sair no sorteio
     const render = () => {
       $('#setup').innerHTML = `<h2>${duel ? '⚔️ Duelo 1x1' : mode === 'solo' ? '⚔️ Monte seu grupo' : '👥 Quem senta à mesa?'}</h2>
         ${style === 'action' && mode === 'local' ? '<p class="sub">Mesmo teclado, até 2 jogadores · J1: WASD, F atacar, 1–9, V rolar, Shift correr · J2: setas, K atacar, L/O/P habilidades, U rolar, N correr, H defender, J pular</p>' : ''}
         <div class="heroes">${list.map((h, i) => `<div class="box card" data-i="${i}" style="--cc:${CLASSES[h.cls].color}">
-          <div class="stage3d" ${duel ? 'hidden' : ''}><canvas width="350" height="380" data-turn="${h.cls}"></canvas></div>
-          <div class="chips" ${duel ? 'hidden' : ''}>${Object.keys(CLASSES).map(k => `<button data-cls="${k}" class="${k === h.cls ? 'sel' : ''}" title="${CLASSES[k].name}">${ICONS[k]}</button>`).join('')}</div>
-          <span>${duel ? '🎲 Herói sorteado' : CLASSES[h.cls].name} · ${isAI(h, i) ? '🤖 Companheiro' : '🎮 Jogador'}</span>
+          <div class="stage3d" ${chooses(i) ? '' : 'hidden'}><canvas width="350" height="380" data-turn="${h.cls}"></canvas></div>
+          <div class="chips" ${chooses(i) ? '' : 'hidden'}>${Object.keys(CLASSES).map(k => `<button data-cls="${k}" class="${k === h.cls ? 'sel' : ''}" title="${CLASSES[k].name}">${ICONS[k]}</button>`).join('')}</div>
+          <span>${chooses(i) ? CLASSES[h.cls].name : mirrored(i) ? '🪞 Mesmo herói do Jogador 1' : '🎲 Herói sorteado'} · ${isAI(h, i) ? (duel ? '🤖 Computador' : '🤖 Companheiro') : '🎮 Jogador'}</span>
           <input maxlength="16" value="${esc(h.name)}" aria-label="Nome">
-          <p>${duel ? 'Personagem, itens, montaria, pet e habilidades saem no sorteio.' : CLASSES[h.cls].desc}</p>
-          <div class="stats" ${duel ? 'hidden' : ''}>${statBars(h.cls)}</div>
+          <p>${chooses(i) ? CLASSES[h.cls].desc : mirrored(i) ? 'Luta com o mesmo herói e os mesmos itens.' : 'O herói sai no sorteio.'}</p>
+          <div class="stats" ${chooses(i) ? '' : 'hidden'}>${statBars(h.cls)}</div>
           ${duel ? '' : `<p><small>Fôlego: ${staText(h.cls)}</small></p>`}
           ${!duel && list.length > 1 && (mode !== 'local' || list.length > 2) ? '<button class="rm">Remover</button>' : ''}
         </div>`).join('')}</div>
+        ${duel ? duelPanel() : ''}
         <div class="bar-actions" ${duel ? 'hidden' : ''}>
           <button id="add" ${list.length >= 4 ? 'disabled' : ''}>＋ Herói</button>
           ${seg('style', style, [['action', '🎮 Ação 3D'], ['turn', '🎲 Mesa (turnos)']])}
@@ -127,8 +157,9 @@
       }
       if (!duel) click($('#add'), () => { list.push({ cls: 'patrulheiro', name: 'Thorn', ai: mode === 'solo' }); render(); });
       click($('#back'), menu);
+      bindDuelPanel(render);
       if (!duel) $('#phases').onchange = e => (phases = +e.target.value);
-      click($('#go'), () => startGame(E.create(list.map(h => Object.assign({}, h, { ai: mode === 'local' ? false : h.ai })), diff, style === 'action', phases), [{ t: 'banner', text: 'Coroa de Cinzas', sub: CAMPAIGN[0].act }]));
+      click($('#go'), () => startGame(E.create(list.map(h => Object.assign({}, h, { ai: mode === 'local' ? false : h.ai })), diff, style === 'action', phases, duelCfg), [{ t: 'banner', text: 'Coroa de Cinzas', sub: duel ? 'Duelo 1x1' : CAMPAIGN[0].act }]));
     };
     render();
   }
@@ -205,15 +236,24 @@
       </div>
       <div class="heroes">${L.players.map(p => `<div class="box card"><canvas width="160" height="160" data-k="${esc(p.cls)}"></canvas><b>${esc(p.name)}</b><span>${CLASSES[p.cls].name}${p.you ? ' (você)' : ''}${p.host ? ' 👑' : ''}</span></div>`).join('') || '<p>Ninguém na mesa ainda.</p>'}</div>
       ${L.saved ? `<div class="box"><p>💾 Campanha salva (nível ${L.saved.level}): ${L.saved.heroes.map(h => esc(h.name) + ' · ' + CLASSES[h.cls].name).join(', ')}</p>${me && me.host ? '<button id="resume" class="primary">▶ Continuar campanha salva</button><p class="sub">Sentem-se com as mesmas classes para recuperar seus heróis.</p>' : ''}</div>` : ''}
-      ${me && me.host ? `<div class="row"><label><input type="checkbox" id="fill" ${prevFill ? 'checked' : ''} style="width:auto"> Completar grupo com IA</label>
-        <select id="style" style="width:200px"><option value="action">Ação 3D (tempo real)</option><option value="turn" ${prevStyle === 'turn' ? 'selected' : ''}>Mesa (turnos)</option></select>
-        <select id="diff" style="width:130px">${[['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']].map(([v, l]) => `<option value="${v}" ${v === prevDiff ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${me && me.host ? `<div class="row"><label class="camp-only"><input type="checkbox" id="fill" ${prevFill ? 'checked' : ''} style="width:auto"> Completar grupo com IA</label>
+        <select id="style" class="camp-only" style="width:200px"><option value="action">Ação 3D (tempo real)</option><option value="turn" ${prevStyle === 'turn' ? 'selected' : ''}>Mesa (turnos)</option></select>
+        <select id="diff" class="camp-only" style="width:130px">${[['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil']].map(([v, l]) => `<option value="${v}" ${v === prevDiff ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="nphases" style="width:180px" aria-label="Fases">${phaseOptions(prevPhases)}</select>
-        <button id="go" class="primary">⚔️ Começar</button></div>` : '<p class="sub">O primeiro a sentar (👑) inicia a partida.</p>'}
+        <button id="go" class="primary">⚔️ Começar</button></div><div id="duelopts">${duelPanel('foe')}</div>` : '<p class="sub">O primeiro a sentar (👑) inicia a partida.</p>'}
       <button id="back">Sair</button>`;
     for (const c of document.querySelectorAll('#setup canvas[data-k]')) portrait(c, c.dataset.k, startGear(c.dataset.k));
     click($('#join'), () => { const name = $('#pname').value.trim(); store.set('cc-name', name); send({ type: 'join', name, cls: $('#pcls').value }); });
-    if ($('#go')) click($('#go'), () => send({ type: 'start', fill: $('#fill').checked, diff: $('#diff').value, action: $('#style').value === 'action', phases: +$('#nphases').value }));
+    if ($('#go')) {
+      const sync = () => { // o duelo tem opções próprias no lugar das de campanha
+        const duel = +$('#nphases').value === -2;
+        $('#duelopts').hidden = !duel;
+        for (const el of document.querySelectorAll('#setup .camp-only')) el.hidden = duel;
+      };
+      $('#nphases').onchange = sync; sync();
+      bindDuelPanel(lobby);
+      click($('#go'), () => send({ type: 'start', fill: $('#fill').checked, diff: $('#diff').value, action: $('#style').value === 'action', phases: +$('#nphases').value, duel: duelCfg }));
+    }
     if ($('#resume')) click($('#resume'), () => send({ type: 'resume' }));
     click($('#back'), async () => { await send({ type: 'leave' }); menu(); });
   }
@@ -426,7 +466,7 @@
 
     const icon = q => (q.type === 'combat' ? (q.foes.some(f => MONSTERS[f].boss) ? '🐲' : '⚔️') : { story: '📜', shop: '🛒', rest: '🔥', end: '👑' }[q.type]);
     if (s.duel) {
-      $('#top').innerHTML = `<div class="title"><small>Mano a mano, melhor de 3</small><h2>Duelo: ${s.duel.wins.join(' x ')}</h2></div><button id="quit">☰ Menu</button>`;
+      $('#top').innerHTML = `<div class="title"><small>Mano a mano, ${s.duel.opts.rounds > 1 ? 'melhor de ' + s.duel.opts.rounds : 'rodada única'}</small><h2>Duelo: ${s.duel.wins.join(' x ')}</h2></div><button id="quit">☰ Menu</button>`;
       click($('#quit'), menu);
       for (const id of ['#party', '#actions', '#order']) $(id).innerHTML = '';
       closeSheet(); renderPanel(); hint('');
@@ -554,19 +594,49 @@
   }
 
   function renderDuel(p, s) {
-    const q = s.duel;
-    const loadout = (h, i) => `<div class="line" style="--cc:${CLASSES[h.kind].color}"><b>${esc(h.name)} · ${CLASSES[h.kind].name} · ${q.wins[i]} vitória(s)</b>${Object.values(h.gear).map(id => esc(ITEMS[id].name)).concat(h.mount ? esc(window.DATA.MOUNTS[h.mount].name) : [], h.pet ? esc(window.DATA.PETS[h.pet].name) : [], h.known.filter(k => !CLASSES[h.kind].start.includes(k)).map(k => esc(ABILITIES[k].name))).join(', ')}</div>`;
-    p.className = 'scene';
-    if (s.phase === 'draft') {
-      p.innerHTML = `<h2>Sorteio do duelo</h2><h3>Personagens, itens lendários, montarias, pets e habilidades</h3>
-        ${s.heroes.map(loadout).join('')}<button class="primary" data-fight>⚔️ Começar a luta</button>`;
-      for (const b of p.querySelectorAll('button[data-fight]')) click(b, () => doAction({ type: 'fight' }));
-      return;
-    }
-    const over = q.champion !== null, name = i => esc(s.heroes[i].name);
-    p.innerHTML = `<h2>${over ? name(q.champion) + ' venceu o duelo!' : q.winner === null ? 'Rodada empatada' : name(q.winner) + ' venceu a rodada'}</h2>
-      <h3>${name(0)} ${q.wins[0]} x ${q.wins[1]} ${name(1)}</h3>${s.heroes.map(loadout).join('')}
-      <button class="primary" data-a="${over ? 'rematch' : 'continue'}">${over ? 'Revanche com novo draft' : 'Próxima rodada'}</button><button data-a="menu">Sair do duelo</button>`;
+    const q = s.duel, draft = s.phase === 'draft', over = q.champion !== null, name = i => esc(s.heroes[i].name);
+    const thing = (icon, title, desc, rar) => `<div class="item r${rar}"><em>${icon}</em><div><b>${esc(title)}</b><small>${esc(desc)}</small></div></div>`;
+    const me = mode === 'net' ? s.heroes.findIndex(h => h.owner === net.pid) : -1; // em rede, cada um decide por si
+    const swap = !draft && !over && q.swap, SLOT = { weapon: 'Arma', armor: 'Armadura', acc: 'Acessório', mount: 'Montaria', pet: 'Pet', skill0: 'Habilidade extra', skill1: 'Habilidade extra' };
+    const info = (slot, id) => {
+      const o = slot === 'mount' ? window.DATA.MOUNTS[id] : slot === 'pet' ? window.DATA.PETS[id] : slot.startsWith('skill') ? ABILITIES[id] : ITEMS[id];
+      return [slot === 'mount' ? MOUNT_ICONS[id] : slot === 'pet' ? PET_ICONS[id] : o.icon, o.name, o.desc, slot === 'mount' ? 4 : slot === 'pet' ? 3 : o.rar || 1];
+    };
+    const valueOf = (h, slot) => (slot === 'mount' || slot === 'pet' ? h[slot] : slot.startsWith('skill') ? h.extra[+slot[5]] : h.gear[slot]);
+    // quem escolhe agora: no sorteio, cada um o seu; entre rodadas, só quem perdeu
+    const canPick = (h, i) => !h.ai && !q.ready[i] && (mode !== 'net' || i === me) && Object.keys(h.offer || {}).length > 0 && (draft || (swap && swap.hero === i));
+    const choices = (h, i) => Object.entries(h.offer).map(([slot, ids]) => {
+      const locked = swap && swap.slot && swap.slot !== slot;
+      return `<div class="pick"><h4>${SLOT[slot]}</h4>${ids.map(id => { const [icon, title, desc, rar] = info(slot, id), on = valueOf(h, slot) === id; return `<button class="item r${rar}${on ? ' on' : ''}" aria-pressed="${on}" data-hero="${h.id}" data-slot="${slot}" data-id="${id}" ${locked || on ? 'disabled' : ''}><em>${icon}</em><div><b>${esc(title)}</b><small>${esc(desc)}</small></div></button>`; }).join('')}</div>`;
+    }).join('');
+    const loadout = (h, i) => {
+      const c = CLASSES[h.kind], picking = canPick(h, i);
+      // em rede, as escolhas do rival só aparecem depois da primeira luta
+      if (draft && mode === 'net' && i !== me && me >= 0 && q.opts.choice) return `<div class="fighter" style="--cc:${c.color}"><header><canvas width="108" height="108" data-hero="${h.id}" data-plain="1"></canvas><div><b>${esc(h.name)}</b><span>${ICONS[h.kind]} ${c.name}${q.ready[i] ? ' · ✅ pronto' : ' · escolhendo...'}</span></div></header><p class="sub">As escolhas do rival ficam escondidas até a primeira luta.</p></div>`;
+      const d = E.duelSheet(h), ult = World.ULT[h.kind];
+      const nums = [['❤ Vida', d.max], ['🛡 CA', h.ac + E.bonus(h, 'ac')], ['👟 Movimento', d.speed], ['🎯 Acerto', '+' + E.bonus(h, 'atk')], ['⚔ Dano', '+' + E.bonus(h, 'dmg')], d.maxSlots && ['◆ Magias', d.maxSlots]].filter(Boolean);
+      return `<div class="fighter" style="--cc:${c.color}"><header><canvas width="108" height="108" data-hero="${h.id}"></canvas><div><b>${esc(h.name)}</b><span>${ICONS[h.kind]} ${c.name}${draft ? '' : ' · ' + q.wins[i] + ' vitória(s)'}${mode === 'net' && q.ready[i] ? ' · ✅ pronto' : ''}</span></div></header>
+        <div class="loot">${nums.map(([k, v]) => `<span>${k} ${v}</span>`).join('')}</div>
+        ${picking ? choices(h, i) + h.known.filter(k => !h.extra.includes(k)).map(k => thing(ABILITIES[k].icon, ABILITIES[k].name, ABILITIES[k].desc, 1)).join('') : `${Object.values(h.gear).map(id => thing(ITEMS[id].icon, ITEMS[id].name, ITEMS[id].desc, ITEMS[id].rar)).join('')}
+        ${h.mount ? thing(MOUNT_ICONS[h.mount], window.DATA.MOUNTS[h.mount].name, window.DATA.MOUNTS[h.mount].desc, 4) : ''}
+        ${h.pet ? thing(PET_ICONS[h.pet], window.DATA.PETS[h.pet].name, window.DATA.PETS[h.pet].desc, 3) : ''}
+        ${h.known.map(k => thing(ABILITIES[k].icon, ABILITIES[k].name, ABILITIES[k].desc, 1)).join('')}`}
+        ${thing('🌟', ult[0] + ' (golpe supremo)', 'A barra enche lutando; solte com G.', 2)}</div>`;
+    };
+    const rules = DUEL_FIELDS.filter(f => mode !== 'net' || f[0] !== 'foe').map(([k, label, list]) => `${label}: ${list.find(v => v[0] === q.opts[k])[1]}`).join(' · ');
+    const title = draft ? 'Sorteio do duelo' : over ? name(q.champion) + ' venceu o duelo!' : q.winner === null ? 'Rodada empatada' : name(q.winner) + ' venceu a rodada';
+    const go = draft ? 'Começar a luta' : over ? 'Revanche com novo sorteio' : 'Próxima rodada';
+    const buttons = (mode === 'net'
+      ? (me < 0 ? '' : `<button class="primary" data-a="ready" ${q.ready[me] ? 'disabled' : ''}>${q.ready[me] ? '⏳ Aguardando ' + name(1 - me) + '...' : '✅ Pronto: ' + go.toLowerCase()}</button>` + (draft && q.mine[me] > 0 ? '<button data-a="reroll">🎲 Sortear meu herói de novo (uma vez)</button>' : ''))
+      : draft
+        ? '<button class="primary" data-a="fight">⚔️ Começar a luta</button>' + (q.rerolls > 0 ? '<button data-a="reroll">🎲 Sortear de novo (uma vez)</button>' : '')
+        : `<button class="primary" data-a="${over ? 'rematch' : 'continue'}">${go}</button>`) + '<button data-a="menu">Sair do duelo</button>';
+    p.className = 'scene draft';
+    p.innerHTML = `<h2>${title}</h2>${draft ? '' : `<h3>${name(0)} ${q.wins[0]} x ${q.wins[1]} ${name(1)}</h3>`}<p class="sub">${esc(rules)}</p>
+      ${swap && !s.heroes[swap.hero].ai ? `<p class="tip">${me === swap.hero || me < 0 ? name(swap.hero) + ', você perdeu a rodada: troque 1 item se quiser.' : name(swap.hero) + ' pode trocar 1 item antes da próxima rodada.'}</p>` : ''}
+      <div class="row">${buttons}</div><div class="versus${draft && me >= 0 && q.opts.choice ? ' secret' + me : ''}">${s.heroes.map(loadout).join('')}</div>`;
+    for (const c of p.querySelectorAll('canvas[data-hero]')) { const h = s.heroes.find(x => x.id === c.dataset.hero); portrait(c, h.kind, c.dataset.plain ? CLASSES[h.kind].gear : h.gear, { head: true }); }
+    for (const b of p.querySelectorAll('button[data-slot]')) click(b, () => doAction({ type: 'pick', hero: b.dataset.hero, slot: b.dataset.slot, id: b.dataset.id }));
     for (const b of p.querySelectorAll('button[data-a]')) click(b, () => (b.dataset.a === 'menu' ? (mode === 'net' ? send({ type: 'reset' }) : menu()) : doAction({ type: b.dataset.a })));
   }
 
@@ -616,7 +686,7 @@
       body = '<h3>Forja do Bram</h3><p>“Aço bom não se compra: se bate.” Cada nível dá +1 de dano.</p>' + card(ITEMS[h.gear.weapon].icon, `${ITEMS[h.gear.weapon].name} +${n}`, n >= 5 ? 'No limite da forja.' : `Próximo: +${n + 1} de dano.`, `<button class="primary" data-forge="1" ${n >= 5 || h.gold < price || !mayEdit ? 'disabled' : ''}>💰 ${price}</button>`, Math.min(4, 1 + n));
     } else if (sheet === 'stable') {
       const list = (kind, all, icon) => Object.entries(all).map(([id, it]) => card(icon[id], it.name, it.desc, `<button data-${kind}="${id}" ${h[kind] === id || h.gold < it.price || !mayEdit ? 'disabled' : ''}>${h[kind] === id ? 'Com você' : '💰 ' + it.price}</button>`, it.legend ? 4 : 3)).join('');
-      body = '<h3>Companheiros (modo Ação)</h3><p>“Trate bem, que eles lutam por você.”</p>' + list('pet', window.DATA.PETS, { lobo: '🐺', fada: '🕊', dragao: '🐉' }) + '<h3>Montarias</h3>' + list('mount', window.DATA.MOUNTS, { cavalo: '🏃', javali: '💪', grifo: '🪽', dragaom: '🐉', unicornio: '🌟', fenrir: '🐺' });
+      body = '<h3>Companheiros (modo Ação)</h3><p>“Trate bem, que eles lutam por você.”</p>' + list('pet', window.DATA.PETS, PET_ICONS) + '<h3>Montarias</h3>' + list('mount', window.DATA.MOUNTS, MOUNT_ICONS);
     } else if (sheet === 'tavern') {
       body = '<h3>Taverna da Odete</h3><p>“Dizem que a coroa de cinzas ainda sussurra o nome de quem a procura... Pegue um contrato, beba algo e não morra.”</p>' + E.CONTRACTS.map(c => { const on = s.contract && s.contract.id === c.id; return card('📜', c.name, `${c.desc} Paga ${c.gold} de ouro por herói.`, `<button class="primary" data-contract="${c.id}" ${s.contract || !mayEdit ? 'disabled' : ''}>${on ? `${Math.max(0, c.value(s) - s.contract.base)}/${c.goal}` : 'Aceitar'}</button>`, on ? 3 : 1); }).join('');
     } else if (sheet === 'quests') {
@@ -663,7 +733,7 @@
   board.addEventListener('mousemove', e => {
     hover = tileAt(e);
     const u = state && state.combat && E.unitAt(state, hover.x, hover.y);
-    board.title = u ? `${u.name} — Vida ${u.hp}/${u.max} · CA ${u.ac}${u.side === 'h' ? ' (+' + state.armor + ')' : ''}` : '';
+    board.title = u ? `${u.name} — Vida ${u.hp}/${u.max} · CA ${u.ac + (u.side === 'h' ? E.bonus(u, 'ac') : 0)}` : '';
   });
   board.addEventListener('mouseleave', () => (hover = null));
   board.addEventListener('click', e => {

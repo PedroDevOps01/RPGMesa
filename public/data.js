@@ -6,7 +6,7 @@
   const ABILITIES = {
     espada: A('espada', 'Golpe de Espada', '⚔️', { dice: [1, 10], stat: 'str', desc: 'Ataque corpo a corpo: 1d10 + FOR.' }),
     folego: A('folego', 'Segundo Fôlego', '💨', { cost: 'b', type: 'heal', dice: [1, 10], lvlBonus: true, target: 'self', range: 0, uses: 1, fx: 'heal', desc: 'Ação bônus: recupere 1d10 + nível. 1x por combate.' }),
-    surto: A('surto', 'Surto de Ação', '⚡', { cost: 'free', type: 'surge', target: 'self', range: 0, uses: 1, level: 2, fx: 'buff', desc: 'Turnos: ganhe uma ação extra. Ação 3D: ataques duas vezes mais rápidos por 6s.' }),
+    surto: A('surto', 'Surto de Ação', '⚡', { cost: 'free', type: 'surge', target: 'self', range: 0, uses: 1, level: 2, fx: 'buff', desc: 'Turnos: ganhe uma ação extra. Ação 3D: ataques duas vezes mais rápidos por 6s (4s no duelo).' }),
     amplo: A('amplo', 'Golpe Giratório', '🌀', { dice: [1, 10], stat: 'str', target: 'self', range: 0, radius: 1, uses: 2, level: 3, fx: 'whirl', desc: 'Ataca todos os inimigos ao redor. 2x por combate.' }),
 
     firebolt: A('firebolt', 'Raio de Fogo', '🔥', { dice: [1, 10], stat: 'int', range: 8, fx: 'fire', scale: true, desc: 'Truque: 1d10 de fogo à distância (2d10 no nível 5).' }),
@@ -303,7 +303,7 @@
     ['w_montante', 'Montante do Colosso', '🗡️', GU, 'greatsword', 300, 2, 3, { atk: 1, dmg: 7 }, '#9aa8c0'],
     ['w_chamas', 'Espada Flamejante', '🔥', GU, 'sword', 340, 2, 3, { atk: 2, elem: 1 }, '#ff7a28', 1],
     ['w_gelida', 'Lâmina do Inverno', '❄️', GU, 'greatsword', 380, 3, 3, { atk: 2, dmg: 3, elem: 1 }, '#8fe4ff', 1],
-    ['w_excalibrasa', 'Excalibrasa', '👑', GU, 'greatsword', 620, 3, 4, { atk: 3, dmg: 5, elem: 2, crit: 1 }, '#ffd23f', 1],
+    ['w_excalibrasa', 'Excalibrasa', '👑', GU, 'greatsword', 620, 3, 4, { atk: 3, dmg: 4, elem: 2, crit: 1 }, '#ffd23f', 1],
 
     ['w_cajado', 'Cajado de Aprendiz', '🪄', MA, 'staff', 0, 0, 1, {}, '#8fe8ff'],
     ['w_carvalho', 'Cajado de Carvalho', '🪄', MA, 'staff', 110, 1, 1, { atk: 1, dmg: 1 }, '#8dffa0'],
@@ -322,7 +322,7 @@
     ['w_maca', 'Maça Simples', '🔨', CL, 'mace', 0, 0, 1, {}, '#aab4c2'],
     ['w_maco', 'Maça de Aço', '🔨', CL, 'mace', 100, 1, 1, { atk: 1, dmg: 1 }, '#e4ecf6'],
     ['w_martelo', 'Martelo de Guerra', '⚒️', CL, 'hammer', 220, 1, 2, { dmg: 5 }, '#c8ccd4'],
-    ['w_aurora', 'Maça da Aurora', '🌅', CL, 'mace', 340, 2, 3, { atk: 2, elem: 1, ls: 0.15 }, '#ffcf6a', 1],
+    ['w_maca_aurora', 'Maça da Aurora', '🌅', CL, 'mace', 340, 2, 3, { atk: 2, elem: 1, ls: 0.15 }, '#ffcf6a', 1],
     ['w_celestial', 'Martelo Celestial', '✨', CL, 'hammer', 620, 3, 4, { atk: 3, dmg: 6, elem: 1, slots: 1 }, '#fff2a0', 1],
 
     ['w_arco', 'Arco de Caça', '🏹', RA, 'bow', 0, 0, 1, {}, '#8a5a30'],
@@ -332,14 +332,14 @@
     ['w_igneo', 'Arco Ígneo', '🔥', RA, 'bow', 360, 2, 3, { atk: 2, elem: 1 }, '#ff7a28', 1],
     ['w_lunar', 'Arco Lunar', '🌙', RA, 'bow', 620, 3, 4, { atk: 3, dmg: 5, crit: 2, aspd: 0.2 }, '#cfe0ff', 1],
     ['w_trovao', 'Martelo do Trovão', '🔨', GU, 'hammer', 620, 3, 4, { atk: 2, dmg: 7, elem: 1 }, '#9ad8ff', 1],
-    ['w_aurora', 'Machado da Aurora', '🪓', GU, 'axe', 620, 3, 4, { atk: 3, dmg: 4, crit: 3 }, '#ff9ab0', 1],
+    ['w_aurora', 'Machado da Aurora', '🪓', GU, 'axe', 620, 3, 4, { atk: 3, dmg: 7, crit: 3 }, '#ff9ab0', 1],
     ['w_vortice', 'Cajado do Vórtice', '🪄', MA, 'staff', 620, 3, 4, { atk: 3, dmg: 3, aspd: 0.3 }, '#8affe0', 1],
     ['w_brasaeterna', 'Cetro da Brasa Eterna', '🔥', MA, 'staff', 620, 3, 4, { atk: 2, dmg: 4, elem: 2 }, '#ff6a20', 1],
-    ['w_sussurro', 'Sussurro da Meia-Noite', '🗡️', LA, 'dagger', 620, 3, 4, { atk: 3, dmg: 4, crit: 3 }, '#b48aff', 1],
+    ['w_sussurro', 'Sussurro da Meia-Noite', '🗡️', LA, 'dagger', 620, 3, 4, { atk: 3, dmg: 6, crit: 3 }, '#b48aff', 1],
     ['w_jade', 'Presa de Jade', '🗡️', LA, 'dagger', 620, 3, 4, { atk: 3, dmg: 4, elem: 1, aspd: 0.25 }, '#5affa0', 1],
     ['w_alvorada', 'Maça da Alvorada', '🌟', CL, 'mace', 620, 3, 4, { atk: 3, dmg: 4, elem: 2 }, '#fff0a0', 1],
-    ['w_juramento', 'Malho do Juramento', '🔨', CL, 'hammer', 620, 3, 4, { atk: 2, dmg: 7, crit: 1 }, '#ffd27a', 1],
-    ['w_vendaval', 'Arco do Vendaval', '🏹', RA, 'bow', 620, 3, 4, { atk: 3, dmg: 3, aspd: 0.35 }, '#a0ffd0', 1],
+    ['w_juramento', 'Malho do Juramento', '🔨', CL, 'hammer', 620, 3, 4, { atk: 3, dmg: 8, crit: 1 }, '#ffd27a', 1],
+    ['w_vendaval', 'Arco do Vendaval', '🏹', RA, 'bow', 620, 3, 4, { atk: 3, dmg: 4, aspd: 0.35 }, '#a0ffd0', 1],
     ['w_trovejante', 'Besta Trovejante', '🏹', RA, 'crossbow', 620, 3, 4, { atk: 2, dmg: 6, elem: 1 }, '#ffe45a', 1],
   ];
   const describe = o => [o.atk && `+${o.atk} acerto`, o.dmg && `+${o.dmg} dano`, o.elem && `+${o.elem}d6 elemental`, o.crit && `crítico ${20 - o.crit}-20`, o.aspd && `${Math.round(o.aspd * 100)}% mais rápido`, o.ls && `rouba ${Math.round(o.ls * 100)}% de vida`, o.ac && `+${o.ac} CA`, o.hp && `+${o.hp} vida`, o.speed && `+${o.speed} movimento`, o.slots && `+${o.slots} magia`].filter(Boolean).join(' · ') || 'Equipamento inicial.';
@@ -355,13 +355,13 @@
   gear('armor', 'a_placas', 'Placas de Aço', '🛡️', 260, 1, 2, { ac: 2, hp: 6 }, { cls: heavy, tint: '#cfd8e8' });
   gear('armor', 'a_mitral', 'Malha de Mitral', '✨', 320, 2, 3, { ac: 2, speed: 1 }, { tint: '#a8f0e8' });
   gear('armor', 'a_paladino', 'Armadura do Paladino', '🏰', 440, 2, 3, { ac: 3, hp: 10 }, { cls: heavy, tint: '#f0c850' });
-  gear('armor', 'a_estrelas', 'Vestes Estelares', '🌌', 460, 3, 4, { ac: 2, slots: 2, dmg: 3 }, { cls: [MA, CL], tint: '#3a2a90' });
+  gear('armor', 'a_estrelas', 'Vestes Estelares', '🌌', 460, 3, 4, { ac: 2, slots: 2, dmg: 3, hp: 14 }, { cls: [MA, CL], tint: '#3a2a90' });
   gear('armor', 'a_escamas', 'Escamas de Dragão', '🐉', 580, 3, 4, { ac: 3, hp: 18, speed: 1 }, { tint: '#d8442c' });
-  gear('armor', 'a_fenix', 'Couraça da Fênix', '🔥', 560, 3, 4, { ac: 3, hp: 14, dmg: 2 }, { tint: '#ff8a2a' });
-  gear('armor', 'a_eclipse', 'Manto do Eclipse', '🌙', 560, 3, 4, { ac: 2, speed: 2, crit: 2 }, { tint: '#2a1a50' });
-  gear('acc', 'c_tempestade', 'Olho da Tempestade', '⚡', 500, 3, 4, { atk: 2, aspd: 0.25, elem: 1 });
-  gear('acc', 'c_gigante', 'Coração de Gigante', '💖', 500, 3, 4, { hp: 20, dmg: 2 });
-  gear('acc', 'c_garra', 'Garra Sombria', '☠️', 500, 3, 4, { dmg: 4, crit: 2 });
+  gear('armor', 'a_couraca_fenix', 'Couraça da Fênix', '🔥', 560, 3, 4, { ac: 3, hp: 14, dmg: 2 }, { tint: '#ff8a2a' });
+  gear('armor', 'a_eclipse', 'Manto do Eclipse', '🌙', 560, 3, 4, { ac: 3, speed: 1, crit: 2, hp: 14 }, { tint: '#2a1a50' });
+  gear('acc', 'c_tempestade', 'Olho da Tempestade', '⚡', 500, 3, 4, { atk: 2, aspd: 0.25, elem: 1, hp: 6 });
+  gear('acc', 'c_gigante', 'Coração de Gigante', '💖', 500, 3, 4, { hp: 20, dmg: 3 });
+  gear('acc', 'c_garra', 'Garra Sombria', '☠️', 500, 3, 4, { dmg: 4, crit: 2, hp: 16 });
   gear('acc', 'c_vigor', 'Anel de Vigor', '💍', 40, 0, 1, { hp: 3 });
   gear('acc', 'c_cristal', 'Cristal de Foco', '💎', 60, 0, 1, { slots: 1 });
   gear('acc', 'c_botas', 'Botas Leves', '👢', 50, 0, 1, { speed: 1 });
@@ -372,7 +372,7 @@
   gear('acc', 'c_amuleto', 'Amuleto da Vida', '❤️', 170, 2, 2, { hp: 16 });
   gear('acc', 'c_vampiro', 'Colar Vampírico', '🦇', 280, 2, 3, { ls: 0.2 });
   gear('acc', 'c_orbe', 'Orbe Estelar', '🔮', 300, 2, 3, { slots: 2, dmg: 3 });
-  gear('acc', 'c_coroa', 'Anel do Rei', '👑', 520, 3, 4, { atk: 2, ac: 1, hp: 12, dmg: 3 });
+  gear('acc', 'c_coroa', 'Anel do Rei', '👑', 520, 3, 4, { atk: 2, ac: 1, hp: 12, dmg: 2 });
 
   // variações de cada tipo de arma
   const LINES = [[GU, 'sword', 'Espada', '🗡️'], [GU, 'axe', 'Machado', '🪓'], [MA, 'staff', 'Cajado', '🪄'], [LA, 'dagger', 'Adaga', '🔪'], [CL, 'hammer', 'Martelo', '⚒️'], [RA, 'bow', 'Arco', '🏹'], [RA, 'crossbow', 'Besta', '🎯']];
@@ -384,7 +384,7 @@
   gear('armor', 'a_cacador', 'Manto do Caçador', '🧥', 130, 1, 1, { hp: 8, speed: 1 }, { tint: '#4a7a3a' });
   gear('armor', 'a_espinhos', 'Cota de Espinhos', '🌵', 240, 2, 2, { ac: 1, dmg: 3 }, { tint: '#7a4a4a' });
   gear('armor', 'a_fenix', 'Manto da Fênix', '🔥', 400, 2, 3, { hp: 20, ls: 0.1 }, { tint: '#ff8a30' });
-  gear('armor', 'a_vazio', 'Armadura do Vazio', '🕳️', 700, 3, 4, { ac: 4, hp: 20, dmg: 4 }, { tint: '#2a1a50' });
+  gear('armor', 'a_vazio', 'Armadura do Vazio', '🕳️', 700, 3, 4, { ac: 3, hp: 16, dmg: 2 }, { tint: '#2a1a50' });
   gear('acc', 'c_presa', 'Presa de Lobo', '🐺', 90, 1, 1, { dmg: 2 });
   gear('acc', 'c_pena', 'Pena de Harpia', '🪶', 150, 1, 2, { speed: 2 });
   gear('acc', 'c_rubi', 'Rubi Ardente', '♦️', 260, 2, 3, { elem: 1, dmg: 2 });

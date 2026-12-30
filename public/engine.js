@@ -5,6 +5,7 @@
   const { PETS, MOUNTS, ABILITIES, CLASSES, MONSTERS, CAMPAIGN, ITEMS, TALENTS, EVOS, W, H } = D;
   const MAX_SKILLS = 4;
   const d = n => 1 + Math.floor(Math.random() * n);
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const roll = (n, s) => { let t = 0; for (let i = 0; i < n; i++) t += d(s); return t; };
   const mod = v => Math.floor((v - 10) / 2);
   const dist = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -192,7 +193,7 @@
     if (a.type === 'contract') { const q = CONTRACTS.find(c => c.id === a.id); if (!q || s.contract) return false; s.contract = { id: q.id, base: q.value(s) }; note(s, `📜 Contrato aceito: ${q.name}.`); ev.push({ t: 'coin' }); return true; }
     if (a.type === 'forge') { const price = forgePrice(h); if ((h.forge || 0) >= 5 || h.gold < price) return false; h.gold -= price; h.forge = (h.forge || 0) + 1; note(s, `🔨 A arma de ${h.name} agora é +${h.forge}.`); ev.push({ t: 'coin' }); return true; }
     if (a.type === 'pet' || a.type === 'mount') {
-      const it = (a.type === 'pet' ? D.PETS : D.MOUNTS)[a.item];
+      const all = a.type === 'pet' ? D.PETS : D.MOUNTS, it = own(all, a.item) && all[a.item];
       if (!it || h[a.type] === a.item || h.gold < it.price) return false;
       h.gold -= it.price; h[a.type] = a.item;
       if (s.combat && s.combat.town) h.flies = !!(CLASSES[h.kind].flies || (h.mount === 'grifo' || h.mount === 'dragaom'));
@@ -225,15 +226,16 @@
     return true;
   }
 
-  function create(defs, diff, action, phases) {
+  function create(defs, diff, action, phases, duel) {
     if (Number(phases) === -2) { // duelo: sempre dois jogadores, ação em tempo real
-      const s = create(defs.slice(0, 2).map(q => Object.assign({}, q, { ai: false })), diff, true, 1);
-      newDuel(s);
+      const o = duelOpts(duel);
+      const s = create(defs.slice(0, 2).map((q, i) => Object.assign({}, q, { ai: o.foe === 'bot' && i === 1 })), diff, true, 1);
+      newDuel(s, o);
       return s;
     }
     const arena = Number(phases) === -1;
     if (arena) { action = true; phases = 0; }
-    const s = { phases: Math.max(1, Math.min(FIGHTS.length, Number(phases) || FIGHTS.length)), action: !!action, phase: 'scene', node: 0, diff: DIFF[diff] ? diff : 'normal', heroes: defs.slice(0, 4).map(makeHero), kills: {}, potions: 2 + defs.slice(0, 4).filter(h => h.cls === 'clerigo').length, items: { gpotion: 0, ether: 0, bomb: 1 }, bag: [], xp: 0, level: 1, log: [], combat: null, result: null, flags: {}, seq: 0, retry: null, arena, wave: arena ? 1 : 0, contract: null, act: '' };
+    const s = { phases: Math.max(1, Math.min(FIGHTS.length, Number(phases) || FIGHTS.length)), action: !!action, phase: 'scene', node: 0, diff: own(DIFF, diff) ? diff : 'normal', heroes: defs.slice(0, 4).map(makeHero), kills: {}, potions: 2 + defs.slice(0, 4).filter(h => h.cls === 'clerigo').length, items: { gpotion: 0, ether: 0, bomb: 1 }, bag: [], xp: 0, level: 1, log: [], combat: null, result: null, flags: {}, seq: 0, retry: null, arena, wave: arena ? 1 : 0, contract: null, act: '' };
     // grupos pequenos ganham mais vida para compensar
     const boost = [2, 1.45, 1.15, 1][s.heroes.length - 1];
     for (const h of s.heroes) {
@@ -248,30 +250,94 @@
   // ---------- duelo 1x1: cada um monta o herói num draft de itens sorteados ----------
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = d(i + 1) - 1; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const one = list => list[d(list.length) - 1];
-  function newDuel(s) { // tudo é sorteado: personagem, itens lendários, montaria, pet e habilidades
-    const classes = shuffle(Object.keys(CLASSES));
-    s.heroes = s.heroes.map((h, i) => makeHero({ cls: classes[i], name: h.name, owner: h.owner }, i));
-    for (const h of s.heroes) {
-      for (const slot of ['weapon', 'armor', 'acc']) h.gear[slot] = one(Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && ITEMS[id].rar === 4 && fits(h, id)));
-      h.mount = one(Object.keys(MOUNTS).filter(id => MOUNTS[id].legend));
-      h.pet = one(Object.keys(PETS));
-      h.known.push(...shuffle(CLASSES[h.kind].abilities.filter(id => !h.known.includes(id))).slice(0, 2));
+  // opções da partida; o primeiro valor de cada lista é o padrão
+  const DUEL_OPTS = { mount: [true, false], pet: [true, false], rounds: [3, 1, 5], gear: ['lendario', 'epico', 'basico'], skills: [2, 0, 1], pick: [false, true], mirror: [false, true], choice: [true, false], comeback: [true, false], foe: ['jogador', 'bot'] };
+  const duelOpts = o => {
+    const r = Object.fromEntries(Object.entries(DUEL_OPTS).map(([k, list]) => [k, o && list.includes(o[k]) ? o[k] : list[0]]));
+    if (r.mirror) r.choice = r.comeback = false; // heróis iguais do começo ao fim
+    return r;
+  };
+  // um herói de duelo: classe dada, o resto (itens, montaria, pet, habilidades) sorteado
+  function dealHero(h, i, cls, o) {
+    const q = makeHero({ cls, name: h.name, owner: h.owner, ai: h.ai }, i), size = o.choice ? 3 : 1;
+    q.league = o.gear;
+    q.extra = [];
+    q.offer = {};
+    for (const slot of duelSlots(o)) { // o primeiro de cada trio já vem equipado
+      const taken = Object.values(q.offer).flat();
+      q.offer[slot] = shuffle(duelPool(q, slot, o).filter(id => !taken.includes(id))).slice(0, size);
+      setSlot(q, slot, q.offer[slot][0]);
     }
-    s.duel = { round: 1, wins: [0, 0], winner: null, champion: null };
+    if (!o.choice) q.offer = {};
+    return q;
+  }
+  // cada espaço do sorteio: itens, montaria, pet e habilidades extras
+  const duelSlots = o => [...(o.gear === 'basico' ? [] : ['weapon', 'armor', 'acc']), ...(o.mount ? ['mount'] : []), ...(o.pet ? ['pet'] : []), ...Array.from({ length: o.skills }, (_, i) => 'skill' + i)];
+  function duelPool(q, slot, o) {
+    if (slot === 'mount') return Object.keys(MOUNTS).filter(id => MOUNTS[id].legend);
+    if (slot === 'pet') return Object.keys(PETS);
+    if (slot.startsWith('skill')) return CLASSES[q.kind].abilities.filter(id => !q.known.includes(id));
+    return Object.keys(ITEMS).filter(id => ITEMS[id].slot === slot && ITEMS[id].rar === (o.gear === 'epico' ? 3 : 4) && fits(q, id));
+  }
+  const slotValue = (q, slot) => (slot === 'mount' || slot === 'pet' ? q[slot] : slot.startsWith('skill') ? q.extra[+slot[5]] : q.gear[slot]);
+  function setSlot(q, slot, id) {
+    if (slot === 'mount' || slot === 'pet') q[slot] = id;
+    else if (slot.startsWith('skill')) { q.extra[+slot[5]] = id; q.known = CLASSES[q.kind].start.concat(q.extra.filter(Boolean)); }
+    else q.gear[slot] = id;
+  }
+  // escolha entre as opções: livre no sorteio; entre rodadas, só quem perdeu, em um espaço
+  function pickOffer(s, a) {
+    const q = s.duel, i = s.heroes.findIndex(h => h.id === a.hero), h = s.heroes[i];
+    if (!h || q.ready[i] || !h.offer || typeof a.slot !== 'string' || !Array.isArray(h.offer[a.slot]) || !h.offer[a.slot].includes(a.id)) return false;
+    if (s.phase === 'duelend') {
+      const w = q.swap;
+      if (!w || w.hero !== i || (w.slot && w.slot !== a.slot)) return false;
+      if (!w.slot) w.was = slotValue(h, a.slot);
+      w.slot = a.id === w.was ? null : a.slot; // voltar ao item antigo libera a troca de novo
+    } else if (s.phase !== 'draft') return false;
+    setSlot(h, a.slot, a.id);
+    return true;
+  }
+  const twin = (a, b) => Object.assign(b, { gear: Object.assign({}, a.gear), mount: a.mount, pet: a.pet, known: a.known.slice(), extra: a.extra.slice() });
+  function newDuel(s, o = s.duel.opts) { // o que não foi escolhido nas opções é sorteado
+    const classes = o.pick ? s.heroes.map(h => h.kind) : shuffle(Object.keys(CLASSES));
+    if (o.mirror) classes[1] = classes[0];
+    s.heroes = s.heroes.map((h, i) => dealHero(h, i, classes[i], o));
+    if (o.mirror) twin(s.heroes[0], s.heroes[1]);
+    s.duel = { round: 1, wins: [0, 0], winner: null, champion: null, opts: o, rerolls: 1, mine: [1, 1], ready: [false, false], swap: null };
     s.phase = 'draft'; s.combat = null;
   }
-  // força por classe no duelo [dano, vida], calibrada por simulação de centenas de duelos
-  const DUEL = { guerreiro: [0.9, 0.93], mago: [1.09, 1.06], ladino: [1.11, 1.07], clerigo: [0.99, 0.99], patrulheiro: [0.98, 0.99], barbaro: [0.95, 0.97], bardo: [1.03, 1.02], druida: [0.94, 0.96], valquiria: [1.06, 1.04] };
+  // em rede: cada um sorteia de novo só o próprio herói, uma vez (no espelho, muda os dois)
+  function rerollHero(s, i) {
+    const q = s.duel, o = q.opts, h = s.heroes[i];
+    if (!h || s.phase !== 'draft' || !(q.mine[i] > 0)) return false;
+    const cls = o.pick ? h.kind : one(Object.keys(CLASSES).filter(c => s.heroes.every(x => x.kind !== c)));
+    s.heroes[i] = dealHero(h, i, cls, o);
+    if (o.mirror) { const j = 1 - i; s.heroes[j] = dealHero(s.heroes[j], j, cls, o); twin(s.heroes[i], s.heroes[j]); }
+    q.mine[i]--; q.ready = [false, false];
+    return true;
+  }
+  // força por classe no duelo [dano, vida], uma tabela por tipo de item, calibrada por simulação (tools/sim.js)
+  const DUEL = {
+    lendario: { guerreiro: [1.03, 0.93], mago: [1.36, 1.13], ladino: [1.23, 1.04], clerigo: [1.25, 1.07], patrulheiro: [1.03, 0.93], barbaro: [1.01, 0.92], bardo: [1.21, 1.04], druida: [1.09, 0.97], valquiria: [1.09, 0.96] },
+    epico: { guerreiro: [0.92, 0.93], mago: [1.17, 1.1], ladino: [1.17, 1.1], clerigo: [1.16, 1.09], patrulheiro: [0.9, 0.91], barbaro: [0.91, 0.92], bardo: [1.15, 1.09], druida: [0.89, 0.91], valquiria: [0.99, 0.97] },
+    basico: { guerreiro: [1.19, 0.95], mago: [1.5, 1.11], ladino: [1.51, 1.11], clerigo: [1.42, 1.07], patrulheiro: [1.18, 0.94], barbaro: [1.13, 0.91], bardo: [1.48, 1.1], druida: [1.07, 0.87], valquiria: [1.23, 0.96] },
+  };
+  // sem montaria quem ataca de longe leva vantagem: esta correção multiplica dano e vida
+  const ON_FOOT = { guerreiro: 1.03, mago: 0.97, ladino: 1.03, clerigo: 1.01, patrulheiro: 0.95, barbaro: 1.04, bardo: 1.02, druida: 0.92, valquiria: 1.03 };
+  // ficha do herói no duelo: a mesma usada na luta e mostrada no sorteio
+  function duelSheet(h) {
+    const c = CLASSES[h.kind], [power, life] = DUEL[h.league || 'lendario'][h.kind].map(v => v * (h.mount ? 1 : ON_FOOT[h.kind]));
+    return { power, max: Math.round((60 + c.hp * 2 + mod(h.stats.con) * 3 + bonus(h, 'hp') * 2) * life), speed: c.speed + bonus(h, 'speed'), maxSlots: (c.slots ? 3 : 0) + bonus(h, 'slots') };
+  }
   function duelRound(s, ev) {
     const themes = ['forest', 'crypt', 'mountain', 'lair', 'snow', 'swamp'], theme = themes[d(themes.length) - 1];
     s.combat = { id: ++s.seq, theme, title: `Duelo, rodada ${s.duel.round}: ${s.duel.wins.join(' x ')}`, blocks: [[4, 2], [7, 5], [4, 6], [7, 1]], mons: [], order: [], ti: 0, round: 1, shots: [], zones: [], effects: [], orbs: [], barrels: [], chests: [], traps: [], drops: [], water: [], reserve: [], power: 1, clock: 0, duel: true };
     s.phase = 'combat'; s.potions = 0; s.items = { gpotion: 0, ether: 0, bomb: 0 };
     s.heroes.forEach((h, i) => {
-      const c = CLASSES[h.kind];
-      for (const k of ['cd', 'slam', 'held', 'aim']) delete h[k];
-      Object.assign(h, { second: i === 1, level: 5, ult: 0, bless: false, mark: null, pt: 1, aura: undefined });
-      h.power = DUEL[h.kind][0]; h.max = Math.round((60 + c.hp * 2 + mod(h.stats.con) * 3 + bonus(h, 'hp') * 2) * DUEL[h.kind][1]); h.hp = h.max; h.healLeft = Math.round(h.max * 0.25);
-      h.speed = c.speed + bonus(h, 'speed'); h.maxSlots = (c.slots ? 3 : 0) + bonus(h, 'slots'); h.slots = h.maxSlots;
+      for (const k of ['cd', 'slam', 'held', 'aim', 'windup', 'wind', 'warn']) delete h[k];
+      Object.assign(h, { second: i === 1, level: 5, ult: 0, bless: false, mark: null, pt: 1, aura: undefined }, duelSheet(h));
+      h.hp = h.max; h.healLeft = Math.round(h.max * 0.25); h.slots = h.maxSlots;
       prep(h);
       h.px = i ? 27 : 9; h.pz = 12;
     });
@@ -283,8 +349,19 @@
     if (up[0] && up[1]) return false;
     const q = s.duel, w = up[0] ? 0 : up[1] ? 1 : null;
     q.winner = w; if (w !== null) q.wins[w]++;
-    q.champion = q.wins[0] >= 2 ? 0 : q.wins[1] >= 2 ? 1 : null;
+    const need = Math.ceil(q.opts.rounds / 2);
+    q.champion = q.wins[0] >= need ? 0 : q.wins[1] >= need ? 1 : null;
     s.phase = 'duelend'; s.combat = null;
+    q.swap = null;
+    if (w !== null && q.champion === null && q.opts.comeback) { // quem perdeu troca um item antes da próxima
+      const h = s.heroes[1 - w];
+      q.swap = { hero: 1 - w, slot: null, was: null };
+      h.offer = {};
+      for (const slot of duelSlots(q.opts)) {
+        const now = slotValue(h, slot);
+        h.offer[slot] = [now, ...shuffle(duelPool(h, slot, q.opts).filter(id => id !== now)).slice(0, 2)];
+      }
+    }
     ev.push({ t: 'banner', text: w === null ? 'Empate' : s.heroes[w].name, sub: w === null ? 'Ninguém ficou de pé' : q.champion !== null ? 'Venceu o duelo!' : 'Venceu a rodada' });
     return true;
   }
@@ -394,7 +471,7 @@
   const acted = s => s.acted || (s.acted = {});
   const toAct = s => s.heroes.filter(h => acted(s)[h.id] === undefined);
   const takenBy = (s, i) => s.heroes.find(h => acted(s)[h.id] === i);
-  const canPick = (s, h, i) => { const c = choicesFor(s)[i]; return !!c && (!c.cls || c.cls === h.kind) && !takenBy(s, i); };
+  const canPick = (s, h, i) => { const c = Number.isInteger(i) && choicesFor(s)[i]; return !!c && (!c.cls || c.cls === h.kind) && !takenBy(s, i); };
 
   function perform(s, h, i, ev, show) {
     const ch = choicesFor(s)[i];
@@ -780,7 +857,24 @@
     const ev = [];
     const ok = (() => {
       if (s.duel) {
+        if (a.type === 'ready') { // em rede a luta só começa quando os dois confirmam
+          const q = s.duel, i = s.heroes.findIndex(h => h.id === a.hero);
+          if (i < 0 || q.ready[i] || !['draft', 'duelend'].includes(s.phase)) return false;
+          q.ready[i] = true;
+          if (!s.heroes.every((h, k) => q.ready[k] || h.ai)) return true;
+          q.ready = [false, false];
+          if (s.phase === 'duelend' && q.champion !== null) newDuel(s);
+          else { if (s.phase === 'duelend') q.round++; duelRound(s, ev); }
+          return true;
+        }
+        if (a.type === 'pick') return pickOffer(s, a);
         if (a.type === 'fight') { if (s.phase !== 'draft') return false; duelRound(s, ev); return true; }
+        if (a.type === 'reroll') { // um novo sorteio por partida
+          if (a.hero !== undefined) return rerollHero(s, s.heroes.findIndex(h => h.id === a.hero));
+          if (s.phase !== 'draft' || !(s.duel.rerolls > 0)) return false;
+          const left = s.duel.rerolls - 1;
+          newDuel(s); s.duel.rerolls = left; return true;
+        }
         if (s.phase !== 'duelend') return false;
         if (a.type === 'rematch') { newDuel(s); return true; }
         if (a.type !== 'continue' || s.duel.champion !== null) return false;
@@ -885,5 +979,5 @@
     return ev;
   }
 
-  G.Engine = { create, act, aiStep, isAITurn, current, reach, canTarget, affected, usable, abilitiesOf, units, unitAt, blocked, dist, finish: checkEnd, DUEL, duelCheck, bonus, learnable, shopStock, count, spend, fits, sellPrice, leaveTown, rollDrop, pickup, prep, CONTRACTS, forgePrice, startArena: (s, ev) => startCombat(s, waveNode(s), ev), FIGHTS: CAMPAIGN.filter(n => n.type === 'combat').length, objective, threat, canEvolve, evolveMonster, MAX_SKILLS, quests, choicesFor, inRoute, toAct, takenBy, canPick, settle };
+  G.Engine = { create, act, aiStep, isAITurn, current, reach, canTarget, affected, usable, abilitiesOf, units, unitAt, blocked, dist, finish: checkEnd, DUEL, DUEL_OPTS, duelSheet, duelCheck, bonus, learnable, shopStock, count, spend, fits, sellPrice, leaveTown, rollDrop, pickup, prep, CONTRACTS, forgePrice, startArena: (s, ev) => startCombat(s, waveNode(s), ev), FIGHTS: CAMPAIGN.filter(n => n.type === 'combat').length, objective, threat, canEvolve, evolveMonster, MAX_SKILLS, quests, choicesFor, inRoute, toAct, takenBy, canPick, settle };
 })(typeof module !== 'undefined' ? module.exports : window);
