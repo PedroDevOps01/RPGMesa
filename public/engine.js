@@ -251,10 +251,10 @@
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = d(i + 1) - 1; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const one = list => list[d(list.length) - 1];
   // opções da partida; o primeiro valor de cada lista é o padrão
-  const DUEL_OPTS = { mount: [true, false], pet: [true, false], rounds: [3, 1, 5], gear: ['lendario', 'epico', 'basico'], skills: [2, 0, 1], pick: [false, true], mirror: [false, true], choice: [true, false], comeback: [true, false], foe: ['jogador', 'bot'] };
+  const DUEL_OPTS = { mount: [true, false], pet: [true, false], rounds: [3, 1, 5], gear: ['lendario', 'epico', 'basico'], skills: [2, 0, 1], pick: [false, true], mirror: [false, true], choice: [true, false], comeback: [true, false], swapclass: [true, false], foe: ['jogador', 'bot'] };
   const duelOpts = o => {
     const r = Object.fromEntries(Object.entries(DUEL_OPTS).map(([k, list]) => [k, o && list.includes(o[k]) ? o[k] : list[0]]));
-    if (r.mirror) r.choice = r.comeback = false; // heróis iguais do começo ao fim
+    if (r.mirror) r.choice = r.comeback = r.swapclass = false; // heróis iguais do começo ao fim
     return r;
   };
   // um herói de duelo: classe dada, o resto (itens, montaria, pet, habilidades) sorteado
@@ -289,22 +289,35 @@
   function pickOffer(s, a) {
     const q = s.duel, i = s.heroes.findIndex(h => h.id === a.hero), h = s.heroes[i];
     if (!h || q.ready[i] || !h.offer || typeof a.slot !== 'string' || !Array.isArray(h.offer[a.slot]) || !h.offer[a.slot].includes(a.id)) return false;
-    if (s.phase === 'duelend') {
+    if (s.phase === 'duelend' && !(q.free && q.free[i])) { // quem trocou de classe escolhe tudo de novo
       const w = q.swap;
       if (!w || w.hero !== i || (w.slot && w.slot !== a.slot)) return false;
       if (!w.slot) w.was = slotValue(h, a.slot);
       w.slot = a.id === w.was ? null : a.slot; // voltar ao item antigo libera a troca de novo
-    } else if (s.phase !== 'draft') return false;
+    } else if (s.phase !== 'draft' && s.phase !== 'duelend') return false;
     setSlot(h, a.slot, a.id);
     return true;
   }
+  // troca de classe entre rodadas; voltar a uma classe já vista traz o mesmo sorteio (não dá para ficar sorteando)
+  function changeClass(s, a) {
+    const q = s.duel, i = s.heroes.findIndex(h => h.id === a.hero), h = s.heroes[i];
+    if (!h || s.phase !== 'duelend' || !q.opts.swapclass || q.ready[i] || !own(CLASSES, a.cls) || a.cls === h.kind) return false;
+    q.stash[i][h.kind] = { hero: h, free: q.free[i] };
+    const back = own(q.stash[i], a.cls) && q.stash[i][a.cls];
+    s.heroes[i] = back ? back.hero : dealHero(h, i, a.cls, q.opts);
+    q.free[i] = back ? back.free : q.champion === null;
+    q.chose[i] = true;
+    return true;
+  }
+  const fresh = () => ({ stash: [{}, {}], free: [false, false], chose: [false, false] });
   const twin = (a, b) => Object.assign(b, { gear: Object.assign({}, a.gear), mount: a.mount, pet: a.pet, known: a.known.slice(), extra: a.extra.slice() });
   function newDuel(s, o = s.duel.opts) { // o que não foi escolhido nas opções é sorteado
-    const classes = o.pick ? s.heroes.map(h => h.kind) : shuffle(Object.keys(CLASSES));
+    const drawn = shuffle(Object.keys(CLASSES)), kept = i => o.pick || (s.duel && s.duel.chose && s.duel.chose[i]);
+    const classes = s.heroes.map((h, i) => (kept(i) ? h.kind : drawn[i]));
     if (o.mirror) classes[1] = classes[0];
     s.heroes = s.heroes.map((h, i) => dealHero(h, i, classes[i], o));
     if (o.mirror) twin(s.heroes[0], s.heroes[1]);
-    s.duel = { round: 1, wins: [0, 0], winner: null, champion: null, opts: o, rerolls: 1, mine: [1, 1], ready: [false, false], swap: null };
+    s.duel = { round: 1, wins: [0, 0], winner: null, champion: null, opts: o, rerolls: 1, mine: [1, 1], ready: [false, false], swap: null, ...fresh() };
     s.phase = 'draft'; s.combat = null;
   }
   // em rede: cada um sorteia de novo só o próprio herói, uma vez (no espelho, muda os dois)
@@ -353,6 +366,7 @@
     q.champion = q.wins[0] >= need ? 0 : q.wins[1] >= need ? 1 : null;
     s.phase = 'duelend'; s.combat = null;
     q.swap = null;
+    Object.assign(q, fresh());
     if (w !== null && q.champion === null && q.opts.comeback) { // quem perdeu troca um item antes da próxima
       const h = s.heroes[1 - w];
       q.swap = { hero: 1 - w, slot: null, was: null };
@@ -868,6 +882,7 @@
           return true;
         }
         if (a.type === 'pick') return pickOffer(s, a);
+        if (a.type === 'class') return changeClass(s, a);
         if (a.type === 'fight') { if (s.phase !== 'draft') return false; duelRound(s, ev); return true; }
         if (a.type === 'reroll') { // um novo sorteio por partida
           if (a.hero !== undefined) return rerollHero(s, s.heroes.findIndex(h => h.id === a.hero));

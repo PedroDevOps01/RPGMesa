@@ -586,11 +586,27 @@
   }
   const pace = h => ({ cavalo: 1.35, javali: 1.2, grifo: 1.15, dragaom: 1.35, unicornio: 1.4, fenrir: 1.45 }[h.mount] || 1);
 
+  // desfecho: alguns instantes em câmera lenta antes de fechar, para o golpe final e a queda aparecerem
+  const OUTRO = { duel: 2.4, fight: 1.8 };
+  const over = s => (s.duel ? s.heroes.some(h => !alive(h)) : (!s.combat.mons.some(alive) && !s.combat.reserve.length) || !s.heroes.some(alive));
+  const conclude = (s, ev) => (s.duel ? E.duelCheck(s, ev) : E.finish(s, ev));
+  function outro(s, dt, ev) {
+    const c = s.combat, slow = dt * (c.over > (s.duel ? OUTRO.duel : OUTRO.fight) - 0.8 ? 0.35 : 1);
+    for (const u of E.units(s)) { // só termina o movimento em curso: ninguém age nem se machuca
+      Object.assign(u, { walk: false, wind: 0, warn: 0, guard: 0, charge: 0, stun: 0 });
+      u.anim = Math.max(0, u.anim - slow); u.roll = Math.max(0, (u.roll || 0) - slow); u.air = Math.max(0, (u.air || 0) - slow * 8);
+      if (Math.abs(u.kx) + Math.abs(u.kz) > 0.2) { u.px += u.kx * slow; u.pz += u.kz * slow; const drag = Math.pow(0.002, slow); u.kx *= drag; u.kz *= drag; collide(s, u); }
+    }
+    if ((c.over -= dt) <= 0) conclude(s, ev);
+    return ev;
+  }
+
   // inputs: { idDoHeroi: { mx, mz, attack, skill, jump, potion } }
   function tick(s, dt, inputs) {
     const ev = [], c = s.combat;
     if (!s.action || s.phase !== 'combat' || !c) return ev;
     if (c.town) return town(s, dt, inputs, ev);
+    if (c.over !== undefined) return outro(s, dt, ev);
     const before = E.units(s).map(u => [u, u.px, u.pz]);
     for (const u of E.units(s)) {
       init(u);
@@ -720,7 +736,11 @@
       c.reserve = [];
       ev.push({ t: 'banner', text: '⚠️ Reforços!', sub: 'Uma segunda onda chegou' });
     }
-    if (s.duel) E.duelCheck(s, ev); else E.finish(s, ev);
+    if (over(s)) {
+      c.over = s.duel ? OUTRO.duel : OUTRO.fight;
+      const up = s.heroes.filter(alive);
+      ev.push({ t: 'banner', text: s.duel ? (up[0] ? up[0].name : 'Empate') : up.length ? 'Vitória!' : 'Derrota', sub: 'Golpe final' });
+    }
     return ev;
   }
 

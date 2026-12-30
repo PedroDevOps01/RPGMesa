@@ -323,11 +323,18 @@
       let v = shown.get(u.id);
       if (!v) shown.set(u.id, (v = { x: u.px, z: u.pz, y: 0, face: u.face || 0 }));
       const k = 1 - Math.pow(0.000001, dt);
+      v.dead = u.hp > 0 ? 0 : (v.dead || 0) + dt;
       v.x += (u.px - v.x) * k; v.z += (u.pz - v.z) * k; v.y += ((u.air || 0) - v.y) * k;
       let a = (u.face || 0) - v.face; v.face += Math.atan2(Math.sin(a), Math.cos(a)) * k;
     }
     const mine = opts.local.map(id => state.heroes.find(q => q.id === id)).filter(Boolean);
-    const focus = mine.length ? mine : [state.heroes[0]];
+    let focus = mine.length ? mine : [state.heroes[0]];
+    // no desfecho a câmera enquadra também quem caiu por último
+    const done = state.duel ? state.heroes.some(h => h.hp <= 0) : c.mons && !c.town && (!c.mons.some(m => m.hp > 0) || !state.heroes.some(h => h.hp > 0));
+    if (done) {
+      const last = E.units(state).filter(u => u.hp <= 0 && shown.get(u.id)).sort((p, q) => shown.get(p.id).dead - shown.get(q.id).dead)[0];
+      if (last && !focus.includes(last)) focus = [focus[0], last];
+    }
     const fx = focus.reduce((n, u) => n + (shown.get(u.id) || { x: 4 }).x, 0) / focus.length;
     const fz = focus.reduce((n, u) => n + (shown.get(u.id) || { z: H / 2 }).z, 0) / focus.length;
     const spread = focus.length > 1 && focus[1].px !== undefined ? Math.hypot(focus[0].px - focus[1].px, focus[0].pz - focus[1].pz) * 0.6 : 0;
@@ -404,11 +411,14 @@
     const cur = E.units(state);
     for (const u of cur) {
       const v = shown.get(u.id);
-      if (!v || (u.side === 'm' && u.hp <= 0)) continue;
+      if (!v || (u.side === 'm' && u.hp <= 0 && v.dead > 2.4)) continue; // o monstro morto cai e afunda
       const winged = u.side === 'm' ? MONSTERS[u.kind].flies : u.flies;
       const hover = winged && u.hp > 0 ? 0.9 + Math.sin(t * 4 + Number(u.id.slice(1))) * 0.18 : 0;
       let P = mul(tr(v.x, v.y + hover + (u.walk && !winged ? Math.abs(Math.sin(t * 11)) * 0.08 : 0), v.z), ry(v.face));
-      if (u.hp <= 0) P = mul(tr(v.x, 0.3, v.z), mul(ry(v.face), rx(-1.5)));
+      if (u.hp <= 0) { // queda: salta para trás, deita e, se for monstro, afunda
+        const k = Math.min(1, v.dead / 0.7), e = k * k, sink = u.side === 'm' ? Math.max(0, v.dead - 1.4) * 1.8 : 0;
+        P = mul(tr(v.x, 0.3 * e + Math.sin(k * Math.PI) * 0.7 + (u.mount ? 0.8 * (1 - e) : 0) - sink, v.z), mul(ry(v.face), rx(-1.5 * e)));
+      }
       if (u.roll > 0) P = mul(P, mul(tr(0, 1, 0), mul(rx((0.35 - u.roll) / 0.35 * 6.283), tr(0, -1, 0))));
       if (u.elite) { P = mul(P, sc(1.22, 1.22, 1.22)); for (let i = 0; i < 3; i++) dot(tr(v.x + Math.cos(t * 3 + i * 2.1) * 0.5, 3.9, v.z + Math.sin(t * 3 + i * 2.1) * 0.5), 0, 0, 0, 0.2, 0.2, 0.2, '#ffd23f', 1); }
       if (u.tier > 1) { const k = 1 + 0.09 * (u.tier - 1); P = mul(P, sc(k, k, k)); for (let i = 0; i < u.tier * 3; i++) { const a = t * 2 + i * 6.283 / (u.tier * 3); dot(tr(v.x + Math.cos(a) * 1.1, 0.5 + hover, v.z + Math.sin(a) * 1.1), 0, 0, 0, 0.18, 0.18, 0.18, u.tier > 2 ? '#ff40c0' : '#b060ff', 1); } }
@@ -421,12 +431,13 @@
       if (u.side === 'm' && MONSTERS[u.kind].boss && u.hp > 0) { Gfx.outline(0); Gfx.bossAura(tr(v.x, 0, v.z), t, u.rage); if (u.rage) P = mul(P, sc(1.12, 1.12, 1.12)); }
       if (u.side === 'h' && u.hp <= 0) { const k = Math.min(1, (u.rev || 0) / 2.5); for (let i = 0; i < 24; i++) { const a2 = i / 24 * 6.283; dot(tr(v.x + Math.cos(a2) * 1.6, 0.15, v.z + Math.sin(a2) * 1.6), 0, 0, 0, 0.25, 0.1, 0.25, i / 24 < k ? '#5cff8a' : '#ff5a4a', 1); } for (let i = 0; i < 3; i++) dot(tr(v.x, 2.2 + i * 0.3 + Math.sin(t * 4) * 0.2, v.z), 0, 0, 0, i === 1 ? 0.7 : 0.2, 0.2, 0.2, '#5cff8a', 1); }
       Gfx.outline(look(u.kind) === 'dragao' ? 0.05 : 0.032);
-      Gfx.tint(u.side === 'm' && MONSTERS[u.kind].tint);
+      Gfx.tint(u.hp <= 0 && v.dead < 0.2 ? '#ff4a3a' : u.side === 'm' && MONSTERS[u.kind].tint);
       (MODEL[look(u.kind)] || MODEL.goblin)(lookScale(P, u.kind), { t: t + Number(u.id.slice(1)), walk: u.walk && u.hp > 0, anim: u.anim, wind: u.wind, gear: u.gear, draw: u.side === 'h' && u.wind > 0 ? 1 : u.charge, evoTint: u.evo && window.DATA.EVOS[u.evo].color });
       if (u.evo && u.hp > 0) Gfx.evolved(P, window.DATA.EVOS[u.evo].color, t, (u.level || state.level) >= 9);
       Gfx.tint(null);
       if (u.side === 'm' && Gfx.DECOR[u.kind]) Gfx.DECOR[u.kind](lookScale(P, u.kind), { t: t + Number(u.id.slice(1)) });
       Gfx.outline(0);
+      if (u.side === 'm' && u.hp <= 0) continue;
       // anel colorido no chão
       const col = u.side === 'h' ? (opts.local.includes(u.id) ? '#ffe070' : CLASSES[u.kind].color) : '#e04030';
       const r = look(u.kind) === 'dragao' ? 3 : 0.9;
@@ -508,7 +519,7 @@
       if (!p) continue;
       if (rival(u)) p[1] = Math.max(p[1], 62); // o aviso nunca sai pelo topo da tela
       hc.font = 'bold 12px Georgia'; hc.lineWidth = 3; hc.strokeStyle = '#000';
-      const name = u.hp <= 0 ? `💀 ${u.name} — fique perto para reanimar` : (u.wind > 0 ? '! ' : '') + u.name;
+      const name = u.hp <= 0 ? `💀 ${u.name}${state.duel ? '' : ' — fique perto para reanimar'}` : (u.wind > 0 ? '! ' : '') + u.name;
       hc.strokeText(plain(name), p[0], p[1] - 9); hc.fillStyle = u.side === 'h' ? '#dff0ff' : '#ffd0c8'; hc.fillText(plain(name), p[0], p[1] - 9);
       if (u.hp > 0 && rival(u) && (u.wind > 0 || u.charge >= 0.55)) { // vermelho: golpe saindo; amarelo: golpe carregado pronto
         hc.font = '900 44px Georgia'; hc.lineWidth = 6; hc.strokeText('!', p[0], p[1] - 26);

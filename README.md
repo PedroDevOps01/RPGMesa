@@ -18,6 +18,8 @@ Dois jogadores, cada um no seu computador (Rede Local, com 2 pessoas na mesa e "
 - **Escolha 1 de 3:** arma, armadura, acessório, montaria, pet e habilidades extras vêm em trios da mesma raridade. Em rede, o rival não vê suas escolhas antes da primeira luta.
 - **Pronto:** a luta só começa quando os dois confirmam. Cada um pode sortear o próprio herói de novo uma vez.
 - **Quem perde a rodada** pode trocar 1 item.
+- **Troca de classe:** entre as rodadas, cada jogador pode mudar de classe e escolher os itens de novo (dá para desligar).
+- **Golpe final:** a luta segue por uns instantes em câmera lenta para mostrar o ataque e a queda.
 - **Aviso de golpe:** habilidades de ataque (0,35 s) e o golpe supremo (0,7 s) mostram um anel e um "!" vermelhos antes de sair. Role (V), apare (C na hora certa) ou atordoe o rival para interromper. "!" amarelo: golpe carregado pronto.
 - **Opções:** montaria, pet, rodadas, raridade dos itens, habilidades extras, classe sorteada ou escolhida, sorteio, troca de quem perde e modo espelho.
 

@@ -255,6 +255,13 @@ function runGame(cfg, seed) {
             const win = s.heroes[1 - w.hero], any = Object.entries(win.offer || {})[0];
             if (any && E.act(s, { type: 'pick', hero: win.id, slot: any[0], id: any[1][0] })) run.problems.push({ code: 'duelo-troca', msg: 'quem venceu também trocou', seed, step: run.step });
           }
+          if (s.duel.opts.swapclass) { // troca de classe, escolha livre e volta: tem de voltar igual
+            const i = run.step % 2, h = s.heroes[i], other = pick(KINDS.filter(k => k !== h.kind)), change = cls => E.act(s, { type: 'class', hero: h.id, cls });
+            const was = JSON.stringify(h);
+            if (!change(other) || s.heroes[i].kind !== other) run.problems.push({ code: 'duelo-classe', msg: 'não trocou de classe', seed, step: run.step });
+            for (const [slot, ids] of Object.entries(s.heroes[i].offer)) if (!E.act(s, { type: 'pick', hero: h.id, slot, id: ids[ids.length - 1] })) run.problems.push({ code: 'duelo-classe', msg: 'classe nova não pôde escolher ' + slot, seed, step: run.step });
+            if (change('constructor') || !change(h.kind) || JSON.stringify(s.heroes[i]) !== was) run.problems.push({ code: 'duelo-classe', msg: 'voltar à classe não restaurou o herói', seed, step: run.step });
+          }
           if (!E.act(s, { type: 'continue' })) throw new Error('duelo não avançou de rodada');
           check(s); continue;
         }
@@ -271,8 +278,8 @@ function runGame(cfg, seed) {
           const inputs = {};
           if (human) for (const h of s.heroes) if (h.hp > 0) inputs[h.id] = humanInput(s, h, mem);
           const hp = log ? E.units(s).map(u => u.hp) : null;
+          if (c.over === undefined) fight.time += DT; // o desfecho não conta como luta
           const events = World.tick(s, DT, inputs);
-          fight.time += DT;
           for (const e of events) if (e.t === 'num' && (!Number.isFinite(e.x) || /NaN|undefined/.test(e.text))) run.problems.push({ code: 'evento', msg: 'evento com valor inválido: ' + e.text, seed, mode: cfg.mode, step: run.step });
           if (log) for (const e of events) if (e.t === 'cast' && e.name) log(`t=${fight.time.toFixed(2)}s ${(E.units(s).find(u => u.id === e.id) || {}).name || ''} usa ${e.name}`);
           if (log) { E.units(s).forEach((u, i) => { if (hp[i] !== undefined && u.hp !== hp[i]) log(`t=${fight.time.toFixed(2)}s ${u.name}: ${hp[i]} → ${u.hp}`); }); }

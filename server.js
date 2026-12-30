@@ -140,8 +140,8 @@ function handle(body) {
   // no duelo em rede, ninguém decide pelo outro: cada um confirma e sorteia só o seu herói
   if (game.duel) {
     const h = game.heroes.find(q => q.owner === pid);
-    if (!h || !['ready', 'reroll', 'pick'].includes(body.action.type)) return false;
-    body.action = { type: body.action.type, hero: h.id, slot: body.action.slot, id: body.action.id };
+    if (!h || !['ready', 'reroll', 'pick', 'class'].includes(body.action.type)) return false;
+    body.action = { type: body.action.type, hero: h.id, slot: body.action.slot, id: body.action.id, cls: body.action.cls };
   }
   // cada um só gerencia o próprio herói (ou um companheiro da IA)
   if (['buy', 'learn', 'equip', 'sell', 'forget', 'evolve', 'attr', 'pet', 'mount', 'forge', 'contract'].includes(body.action.type)) {

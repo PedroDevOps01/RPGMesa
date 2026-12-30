@@ -97,6 +97,7 @@
     ['pick', 'Classe', [[false, 'Sorteada'], [true, 'Cada um escolhe']]],
     ['choice', 'Sorteio', [[true, 'Escolher 1 de 3'], [false, 'Tudo sorteado']]],
     ['comeback', 'Quem perde a rodada', [[true, 'Troca 1 item'], [false, 'Mantém tudo']]],
+    ['swapclass', 'Classe entre rodadas', [[true, 'Pode trocar'], [false, 'Fica a mesma']]],
     ['mirror', 'Espelho', [[false, 'Não'], [true, 'Tudo igual, sem escolha']]],
   ];
   const duelCfg = {};
@@ -604,9 +605,9 @@
     };
     const valueOf = (h, slot) => (slot === 'mount' || slot === 'pet' ? h[slot] : slot.startsWith('skill') ? h.extra[+slot[5]] : h.gear[slot]);
     // quem escolhe agora: no sorteio, cada um o seu; entre rodadas, só quem perdeu
-    const canPick = (h, i) => !h.ai && !q.ready[i] && (mode !== 'net' || i === me) && Object.keys(h.offer || {}).length > 0 && (draft || (swap && swap.hero === i));
+    const canPick = (h, i) => !h.ai && !q.ready[i] && (mode !== 'net' || i === me) && Object.keys(h.offer || {}).length > 0 && (draft || (swap && swap.hero === i) || (q.free && q.free[i]));
     const choices = (h, i) => Object.entries(h.offer).map(([slot, ids]) => {
-      const locked = swap && swap.slot && swap.slot !== slot;
+      const locked = swap && !(q.free && q.free[i]) && swap.slot && swap.slot !== slot;
       return `<div class="pick"><h4>${SLOT[slot]}</h4>${ids.map(id => { const [icon, title, desc, rar] = info(slot, id), on = valueOf(h, slot) === id; return `<button class="item r${rar}${on ? ' on' : ''}" aria-pressed="${on}" data-hero="${h.id}" data-slot="${slot}" data-id="${id}" ${locked || on ? 'disabled' : ''}><em>${icon}</em><div><b>${esc(title)}</b><small>${esc(desc)}</small></div></button>`; }).join('')}</div>`;
     }).join('');
     const loadout = (h, i) => {
@@ -617,6 +618,7 @@
       const nums = [['❤ Vida', d.max], ['🛡 CA', h.ac + E.bonus(h, 'ac')], ['👟 Movimento', d.speed], ['🎯 Acerto', '+' + E.bonus(h, 'atk')], ['⚔ Dano', '+' + E.bonus(h, 'dmg')], d.maxSlots && ['◆ Magias', d.maxSlots]].filter(Boolean);
       return `<div class="fighter" style="--cc:${c.color}"><header><canvas width="108" height="108" data-hero="${h.id}"></canvas><div><b>${esc(h.name)}</b><span>${ICONS[h.kind]} ${c.name}${draft ? '' : ' · ' + q.wins[i] + ' vitória(s)'}${mode === 'net' && q.ready[i] ? ' · ✅ pronto' : ''}</span></div></header>
         <div class="loot">${nums.map(([k, v]) => `<span>${k} ${v}</span>`).join('')}</div>
+        ${!draft && q.opts.swapclass && !h.ai && !q.ready[i] && (mode !== 'net' || i === me) ? `<label class="pick-class">Trocar de classe <select data-class="${h.id}">${Object.keys(CLASSES).map(k => `<option value="${k}" ${k === h.kind ? 'selected' : ''}>${CLASSES[k].name}</option>`).join('')}</select></label>` : ''}
         ${picking ? choices(h, i) + h.known.filter(k => !h.extra.includes(k)).map(k => thing(ABILITIES[k].icon, ABILITIES[k].name, ABILITIES[k].desc, 1)).join('') : `${Object.values(h.gear).map(id => thing(ITEMS[id].icon, ITEMS[id].name, ITEMS[id].desc, ITEMS[id].rar)).join('')}
         ${h.mount ? thing(MOUNT_ICONS[h.mount], window.DATA.MOUNTS[h.mount].name, window.DATA.MOUNTS[h.mount].desc, 4) : ''}
         ${h.pet ? thing(PET_ICONS[h.pet], window.DATA.PETS[h.pet].name, window.DATA.PETS[h.pet].desc, 3) : ''}
@@ -636,6 +638,7 @@
       ${swap && !s.heroes[swap.hero].ai ? `<p class="tip">${me === swap.hero || me < 0 ? name(swap.hero) + ', você perdeu a rodada: troque 1 item se quiser.' : name(swap.hero) + ' pode trocar 1 item antes da próxima rodada.'}</p>` : ''}
       <div class="row">${buttons}</div><div class="versus${draft && me >= 0 && q.opts.choice ? ' secret' + me : ''}">${s.heroes.map(loadout).join('')}</div>`;
     for (const c of p.querySelectorAll('canvas[data-hero]')) { const h = s.heroes.find(x => x.id === c.dataset.hero); portrait(c, h.kind, c.dataset.plain ? CLASSES[h.kind].gear : h.gear, { head: true }); }
+    for (const sel of p.querySelectorAll('select[data-class]')) sel.addEventListener('change', () => doAction({ type: 'class', hero: sel.dataset.class, cls: sel.value }));
     for (const b of p.querySelectorAll('button[data-slot]')) click(b, () => doAction({ type: 'pick', hero: b.dataset.hero, slot: b.dataset.slot, id: b.dataset.id }));
     for (const b of p.querySelectorAll('button[data-a]')) click(b, () => (b.dataset.a === 'menu' ? (mode === 'net' ? send({ type: 'reset' }) : menu()) : doAction({ type: b.dataset.a })));
   }
