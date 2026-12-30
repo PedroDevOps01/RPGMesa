@@ -80,11 +80,11 @@
   };
 
   const CLASSES = {
-    guerreiro: { name: 'Guerreiro', color: '#d9534f', hp: 12, hpLvl: 8, ac: 16, speed: 5, slots: 0, stats: { str: 16, dex: 13, con: 15, int: 9, wis: 11, cha: 10 }, abilities: ['espada', 'folego', 'surto', 'amplo', 'grito', 'investida', 'terremoto', 'execucao'], start: ['espada', 'folego'], gear: { weapon: 'w_espada', armor: 'a_malha', acc: 'c_vigor' }, desc: 'Muita vida e armadura. A linha de frente. Ataque Extra no nível 5.' },
-    mago: { name: 'Mago', color: '#6c7bff', hp: 8, hpLvl: 5, ac: 13, speed: 5, slots: 1, stats: { str: 8, dex: 14, con: 13, int: 16, wis: 12, cha: 10 }, abilities: ['firebolt', 'missiles', 'flames', 'ice', 'relampago', 'fireball', 'teleporte', 'geada', 'meteoros'], start: ['firebolt', 'missiles'], gear: { weapon: 'w_cajado', armor: 'a_manto', acc: 'c_cristal' }, desc: 'Frágil, mas devasta áreas inteiras com magia.' },
-    ladino: { name: 'Ladino', color: '#a96bd6', hp: 9, hpLvl: 6, ac: 15, speed: 6, slots: 0, stats: { str: 9, dex: 17, con: 13, int: 12, wis: 11, cha: 14 }, abilities: ['rapier', 'bow', 'blink', 'facas', 'poison', 'fumaca', 'cortes', 'assassinar'], start: ['rapier', 'bow'], gear: { weapon: 'w_adagas', armor: 'a_couro', acc: 'c_botas' }, desc: 'Rápido e letal. Ataque Furtivo causa dano enorme.' },
-    clerigo: { name: 'Clérigo', color: '#e8b84a', hp: 10, hpLvl: 6, ac: 16, speed: 5, slots: 1, stats: { str: 14, dex: 10, con: 14, int: 10, wis: 16, cha: 12 }, abilities: ['mace', 'sacred', 'word', 'bless', 'mass', 'spirits', 'martelo', 'juizo'], start: ['mace', 'sacred', 'word'], gear: { weapon: 'w_maca', armor: 'a_malha', acc: 'c_simbolo' }, desc: 'Cura, abençoa e queima mortos-vivos.' },
-    patrulheiro: { name: 'Patrulheiro', color: '#4caf7a', hp: 11, hpLvl: 7, ac: 15, speed: 6, slots: 1, stats: { str: 12, dex: 16, con: 14, int: 10, wis: 14, cha: 9 }, abilities: ['longbow', 'blades', 'mark', 'ervas', 'volley', 'triplo', 'gelada', 'perfurante', 'tempestade'], start: ['longbow', 'mark'], gear: { weapon: 'w_arco', armor: 'a_couro', acc: 'c_aljava' }, desc: 'Atirador versátil que caça o alvo marcado.' },
+    guerreiro: { name: 'Guerreiro', color: '#d9534f', hp: 12, hpLvl: 8, ac: 16, speed: 5, slots: 0, stats: { str: 16, dex: 13, con: 15, int: 9, wis: 11, cha: 10 }, abilities: ['espada', 'folego', 'surto', 'amplo', 'grito', 'investida', 'terremoto', 'execucao', 'sismica'], start: ['espada', 'folego'], gear: { weapon: 'w_espada', armor: 'a_malha', acc: 'c_vigor' }, desc: 'Muita vida e armadura. A linha de frente. Ataque Extra no nível 5.' },
+    mago: { name: 'Mago', color: '#6c7bff', hp: 8, hpLvl: 5, ac: 13, speed: 5, slots: 1, stats: { str: 8, dex: 14, con: 13, int: 16, wis: 12, cha: 10 }, abilities: ['firebolt', 'missiles', 'flames', 'ice', 'relampago', 'fireball', 'teleporte', 'geada', 'meteoros', 'cristais'], start: ['firebolt', 'missiles'], gear: { weapon: 'w_cajado', armor: 'a_manto', acc: 'c_cristal' }, desc: 'Frágil, mas devasta áreas inteiras com magia.' },
+    ladino: { name: 'Ladino', color: '#a96bd6', hp: 9, hpLvl: 6, ac: 15, speed: 6, slots: 0, stats: { str: 9, dex: 17, con: 13, int: 12, wis: 11, cha: 14 }, abilities: ['rapier', 'bow', 'blink', 'facas', 'poison', 'fumaca', 'cortes', 'assassinar', 'dardo'], start: ['rapier', 'bow'], gear: { weapon: 'w_adagas', armor: 'a_couro', acc: 'c_botas' }, desc: 'Rápido e letal. Ataque Furtivo causa dano enorme.' },
+    clerigo: { name: 'Clérigo', color: '#e8b84a', hp: 10, hpLvl: 6, ac: 16, speed: 5, slots: 1, stats: { str: 14, dex: 10, con: 14, int: 10, wis: 16, cha: 12 }, abilities: ['mace', 'sacred', 'word', 'bless', 'mass', 'spirits', 'martelo', 'juizo', 'lanca_solar'], start: ['mace', 'sacred', 'word'], gear: { weapon: 'w_maca', armor: 'a_malha', acc: 'c_simbolo' }, desc: 'Cura, abençoa e queima mortos-vivos.' },
+    patrulheiro: { name: 'Patrulheiro', color: '#4caf7a', hp: 11, hpLvl: 7, ac: 15, speed: 6, slots: 1, stats: { str: 12, dex: 16, con: 14, int: 10, wis: 14, cha: 9 }, abilities: ['longbow', 'blades', 'mark', 'ervas', 'volley', 'triplo', 'gelada', 'perfurante', 'tempestade', 'falcao'], start: ['longbow', 'mark'], gear: { weapon: 'w_arco', armor: 'a_couro', acc: 'c_aljava' }, desc: 'Atirador versátil que caça o alvo marcado.' },
   };
 
   const MONSTERS = {
@@ -146,6 +146,9 @@
     ['plumas', 'volley', 'Chuva de Plumas', '🪶', 'Plumas cortantes caem na área.', {}],
     ['trovao', 'terremoto', 'Trovão dos Céus', '⚡', 'Onda de choque ao redor.', {}],
     ['ragnarok', 'execucao', 'Ragnarök', '☄️', 'O golpe do fim dos tempos.', {}]] });
+
+  // habilidade extra das classes derivadas
+  for (const [k, id] of [['barbaro', 'esmagar'], ['bardo', 'acorde'], ['druida', 'raizes'], ['valquiria', 'lanca_raio']]) CLASSES[k].abilities.push(id);
 
   // ---------- inimigos e chefes ----------
   Object.assign(ABILITIES, {

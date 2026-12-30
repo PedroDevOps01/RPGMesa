@@ -86,7 +86,7 @@
 
   function hurt(s, t, amt, ev, crit, src) {
     if (!alive(t) || t.roll > 0) return;
-    if (s.duel) amt *= 0.35; // entre heróis o dano é reduzido, senão um golpe decide a rodada
+    if (s.duel) amt *= 0.21 * (src && src.power || 1) * (1 + Math.max(0, (s.combat.clock || 0) - 40) / 12); // morte súbita depois de 40s // entre heróis o dano é reduzido, senão um golpe decide a rodada
     if (t.side === 'h' && t.guard > 0) {
       if (t.guard < 0.28) { // defesa no tempo certo
         num(ev, t, 'APARADO!', '#7fe3ff', true); ev.push({ t: 'fx', fx: 'ice', x: t.px, z: t.pz, r: 1.5 });
@@ -112,7 +112,12 @@
       s.log.push(`💥 ${t.name} caiu!`); if (s.log.length > 60) s.log.shift();
     }
   }
-  function heal(t, amt, ev) { t.hp = Math.min(t.max, t.hp + amt); num(ev, t, '+' + amt, '#7dff9a'); ev.push({ t: 'fx', fx: 'heal', x: t.px, z: t.pz, r: 1 }); }
+  function heal(t, amt, ev) {
+    if (t.healLeft !== undefined) { // no duelo a cura vale metade e tem limite por rodada
+      amt = Math.min(Math.round(amt * 0.5), t.healLeft); t.healLeft -= amt;
+      if (amt <= 0) return;
+    }
+    t.hp = Math.min(t.max, t.hp + amt); num(ev, t, '+' + amt, '#7dff9a'); ev.push({ t: 'fx', fx: 'heal', x: t.px, z: t.pz, r: 1 }); }
 
   // Aplica o efeito de uma habilidade em um alvo (d20 contra CA, ou salvaguarda).
   function apply(s, u, ab, t, ev, base) {
@@ -159,14 +164,14 @@
     if (hero) u.ult = Math.min(100, (u.ult || 0) + 3); else if (t.side === 'h') t.ult = Math.min(100, (t.ult || 0) + 5);
     if (hero) push(t, u.px, u.pz, (u.mult || 1) * 3.5);
     const ls = E.bonus(u, 'ls');
-    if (ls && u.hp < u.max) u.hp = Math.min(u.max, u.hp + Math.ceil(amt * ls));
+    if (ls && u.hp < u.max) { if (u.healLeft === undefined) u.hp = Math.min(u.max, u.hp + Math.ceil(amt * ls)); else heal(u, Math.ceil(amt * 0.3 * ls), ev); }
   }
 
   function explode(s, u, ab, x, z, r, ev) {
     ev.push({ t: 'fx', fx: ab.fx, x, z, r });
     const base = roll(ab.dice[0], ab.dice[1]) + E.bonus(u, 'dmg');
     if (u.side === 'h') for (const b of s.combat.barrels.slice()) if (len(b.px - x, b.pz - z) <= r) boom(s, b, ev);
-    for (const o of E.units(s)) if (isFoe(s, u, o) && alive(o) && len(o.px - x, o.pz - z) <= r + radius(o) && !(o.side === 'h' && o.air > 0.8)) { apply(s, u, ab, o, ev, base); push(o, x, z, ab.target === 'self' ? 8 : 6); }
+    for (const o of E.units(s)) if (isFoe(s, u, o) && alive(o) && len(o.px - x, o.pz - z) <= r + radius(o) && !(!s.duel && o.side === 'h' && o.air > 0.8)) { apply(s, u, ab, o, ev, base); push(o, x, z, ab.target === 'self' ? 8 : 6); }
   }
 
   // barril explosivo: ataque-o perto dos inimigos
@@ -315,7 +320,7 @@
       const speed = p.speed || 16;
       p.x += Math.sin(p.a) * speed * dt; p.z += Math.cos(p.a) * speed * dt; p.life -= dt;
       u.mult = p.mult || 1;
-      const hit = units.find(o => isFoe(s, u, o) && alive(o) && !(p.hit && p.hit.includes(o.id)) && !(o.side === 'h' && (o.roll > 0 || o.air > 1.2)) && len(o.px - p.x, o.pz - p.z) < radius(o) + 0.5);
+      const hit = units.find(o => isFoe(s, u, o) && alive(o) && !(p.hit && p.hit.includes(o.id)) && !(o.side === 'h' && (o.roll > 0 || (!s.duel && o.air > 1.2))) && len(o.px - p.x, o.pz - p.z) < radius(o) + 0.5);
       const barrel = u.side === 'h' && s.combat.barrels.find(b => len(b.px - p.x, b.pz - p.z) < 0.9);
       if (barrel) { boom(s, barrel, ev); return false; }
       if (!hit && p.life > 0 && p.x > 0 && p.z > 0 && p.x < W && p.z < H) return true;

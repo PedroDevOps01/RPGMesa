@@ -260,6 +260,8 @@
     s.duel = { round: 1, wins: [0, 0], winner: null, champion: null };
     s.phase = 'draft'; s.combat = null;
   }
+  // força por classe no duelo [dano, vida], calibrada por simulação de centenas de duelos
+  const DUEL = { guerreiro: [0.9, 0.93], mago: [1.09, 1.06], ladino: [1.11, 1.07], clerigo: [0.99, 0.99], patrulheiro: [0.98, 0.99], barbaro: [0.95, 0.97], bardo: [1.03, 1.02], druida: [0.94, 0.96], valquiria: [1.06, 1.04] };
   function duelRound(s, ev) {
     const themes = ['forest', 'crypt', 'mountain', 'lair', 'snow', 'swamp'], theme = themes[d(themes.length) - 1];
     s.combat = { id: ++s.seq, theme, title: `Duelo, rodada ${s.duel.round}: ${s.duel.wins.join(' x ')}`, blocks: [[4, 2], [7, 5], [4, 6], [7, 1]], mons: [], order: [], ti: 0, round: 1, shots: [], zones: [], effects: [], orbs: [], barrels: [], chests: [], traps: [], drops: [], water: [], reserve: [], power: 1, clock: 0, duel: true };
@@ -268,7 +270,7 @@
       const c = CLASSES[h.kind];
       for (const k of ['cd', 'slam', 'held', 'aim']) delete h[k];
       Object.assign(h, { second: i === 1, level: 5, ult: 0, bless: false, mark: null, pt: 1, aura: undefined });
-      h.max = 60 + c.hp * 2 + mod(h.stats.con) * 3 + bonus(h, 'hp') * 2; h.hp = h.max;
+      h.power = DUEL[h.kind][0]; h.max = Math.round((60 + c.hp * 2 + mod(h.stats.con) * 3 + bonus(h, 'hp') * 2) * DUEL[h.kind][1]); h.hp = h.max; h.healLeft = Math.round(h.max * 0.25);
       h.speed = c.speed + bonus(h, 'speed'); h.maxSlots = (c.slots ? 3 : 0) + bonus(h, 'slots'); h.slots = h.maxSlots;
       prep(h);
       h.px = i ? 27 : 9; h.pz = 12;
@@ -883,5 +885,5 @@
     return ev;
   }
 
-  G.Engine = { create, act, aiStep, isAITurn, current, reach, canTarget, affected, usable, abilitiesOf, units, unitAt, blocked, dist, finish: checkEnd, duelCheck, bonus, learnable, shopStock, count, spend, fits, sellPrice, leaveTown, rollDrop, pickup, prep, CONTRACTS, forgePrice, startArena: (s, ev) => startCombat(s, waveNode(s), ev), FIGHTS: CAMPAIGN.filter(n => n.type === 'combat').length, objective, threat, canEvolve, evolveMonster, MAX_SKILLS, quests, choicesFor, inRoute, toAct, takenBy, canPick, settle };
+  G.Engine = { create, act, aiStep, isAITurn, current, reach, canTarget, affected, usable, abilitiesOf, units, unitAt, blocked, dist, finish: checkEnd, DUEL, duelCheck, bonus, learnable, shopStock, count, spend, fits, sellPrice, leaveTown, rollDrop, pickup, prep, CONTRACTS, forgePrice, startArena: (s, ev) => startCombat(s, waveNode(s), ev), FIGHTS: CAMPAIGN.filter(n => n.type === 'combat').length, objective, threat, canEvolve, evolveMonster, MAX_SKILLS, quests, choicesFor, inRoute, toAct, takenBy, canPick, settle };
 })(typeof module !== 'undefined' ? module.exports : window);
